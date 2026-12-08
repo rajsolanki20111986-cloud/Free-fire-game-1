@@ -1,0 +1,6 @@
+{
+  "name": "Rocket Racing Lobby",
+  "description": "Interactive 3D racing garage lobby overlooking a futuristic city skyline and elevated skyway track.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
