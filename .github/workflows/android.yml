@@ -1,15 +1,37 @@
-name: Build Android APK
+name: Build RocketRacing Android APK
 
 on:
   push:
     branches: [ main, master ]
+    paths:
+      - 'RocketRacing/**'
+      - '.github/workflows/android.yml'
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install and build web lobby
+        working-directory: RocketRacing/web
+        run: |
+          npm install --no-audit --no-fund
+          npm run build
+
+      - name: Copy web lobby into Android assets
+        run: |
+          rm -rf RocketRacing/app/src/main/assets/web
+          mkdir -p RocketRacing/app/src/main/assets/web
+          cp -r RocketRacing/web/dist/. RocketRacing/app/src/main/assets/web/
 
       - uses: actions/setup-java@v4
         with:
@@ -21,9 +43,10 @@ jobs:
           gradle-version: '8.7'
 
       - name: Build debug APK
-        run: gradle assembleDebug --no-daemon
+        run: gradle -p RocketRacing assembleDebug --no-daemon
 
       - uses: actions/upload-artifact@v4
         with:
           name: rocket-racing-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: RocketRacing/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
