@@ -1,0 +1,42 @@
+name: Apply latest RocketRacing ZIP
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - '.github/workflows/apply-rocket-racing-zip.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  update-main:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Validate and extract the updated project
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s RocketRacing.zip
+          unzip -tq RocketRacing.zip
+          rm -rf RocketRacing
+          unzip -q RocketRacing.zip -d .
+          test -f RocketRacing/web/src/Lobby.tsx
+          test -f RocketRacing/app/src/main/AndroidManifest.xml
+
+      - name: Remove old ZIP and temporary workflow, then commit to main
+        shell: bash
+        run: |
+          set -euo pipefail
+          git rm -f -- "RocketRacing (1).zip"
+          git rm -f -- ".github/workflows/apply-rocket-racing-zip.yml"
+          git add -A -- RocketRacing
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update Rocket Racing project from latest ZIP"
+          git push origin HEAD:main
