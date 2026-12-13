@@ -1,13 +1,13 @@
 import { memo, useEffect, useRef, useState } from 'react';
-import type { PointerEvent as ReactPointerEvent } from 'react';
+import type { MutableRefObject, PointerEvent as ReactPointerEvent } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
 import {
   ArrowLeft,
   Award,
-  BarChart2,
   Bell,
+  Calendar,
   Check,
   ChevronDown,
   ChevronLeft,
@@ -21,24 +21,27 @@ import {
   Flame,
   Gamepad2,
   Gem,
+  Gift,
   Globe,
   GripVertical,
-  Home,
+  History,
   Info,
   Mail,
   MapPin,
+  Megaphone,
   Monitor,
-  Package,
+  Moon,
+  Paperclip,
   Pencil,
+  Play,
   Plus,
   RotateCw,
   Search,
   Settings,
-  Share2,
   Shield,
   Shirt,
-  Star,
-  Swords,
+  ThumbsUp,
+  Trash2,
   Trophy,
   User,
   UserCheck,
@@ -47,8 +50,15 @@ import {
   Users,
   Volume2,
   X,
-  Zap,
 } from 'lucide-react';
+import {
+  createArmoryArenaEnvironment,
+  createArmoryWeapon3DGroup,
+} from './weapons3d';
+import {
+  createProfileArenaEnvironment,
+  createProfileCyberDog3DGroup,
+} from './profile3d';
 
 export interface Vec3Tuple {
   x: number;
@@ -104,9 +114,15 @@ export const CHARACTER_SELECT_IMAGE_URL =
 export const SETTINGS_IMAGE_URL =
   '/assets/aistudio/file_00000000666081f5998b93de91003a82_0ae4858b.png';
 
+export const MAIL_IMAGE_URL =
+  '/assets/aistudio/file_0000000069cc82118da7fdbf098a80c6_92b47f34.png';
+
+export const RANKED_IMAGE_URL =
+  '/assets/aistudio/file_000000009550821188304f5494ff599d_7d276769.png';
+
 export const KABIR_UID = '80650905';
 
-export type BottomDockTab = 'LOBBY' | 'WEAPON' | 'CHARACTER' | 'SQUAD';
+export type BottomDockTab = 'LOBBY' | 'OUTFIT' | 'WEAPON' | 'VAULT' | 'CHARACTER' | 'SQUAD';
 export type LobbyModalKind =
   | 'none'
   | 'profile'
@@ -114,6 +130,7 @@ export type LobbyModalKind =
   | 'mail'
   | 'settings'
   | 'weapon'
+  | 'vault'
   | 'character'
   | 'rank';
 
@@ -196,22 +213,341 @@ export interface RankMapOption {
   name: string;
   tagline: string;
   accentColor: string;
+  crop: { x: number; y: number; w: number; h: number };
 }
 
 export const RANK_MAPS: RankMapOption[] = [
-  { id: 'neo-city', name: 'Neo City', tagline: 'Neon Skyline · Urban Circuits', accentColor: '#38bdf8' },
-  { id: 'bermuda', name: 'Bermuda Track', tagline: 'Coastal Drop · Tactical Zone', accentColor: '#facc15' },
-  { id: 'cyber-highway', name: 'Cyber Highway', tagline: 'High-Speed Overpass · Night', accentColor: '#a855f7' },
-  { id: 'alpine', name: 'Alpine Circuit', tagline: 'Snow Peaks · Precision Sightlines', accentColor: '#22d3ee' },
-  { id: 'purgatory', name: 'Purgatory Drift', tagline: 'Canyon Bridges · Ranked Arena', accentColor: '#ef4444' },
+  {
+    id: 'bermuda',
+    name: 'Bermuda',
+    tagline: 'Coastal Drop · Tactical Zone',
+    accentColor: '#facc15',
+    crop: { x: 0.161, y: 0.415, w: 0.182, h: 0.138 },
+  },
+  {
+    id: 'purgatory',
+    name: 'Purgatory',
+    tagline: 'Canyon Bridges · Ranked Arena',
+    accentColor: '#ef4444',
+    crop: { x: 0.349, y: 0.415, w: 0.182, h: 0.138 },
+  },
+  {
+    id: 'kalahari',
+    name: 'Kalahari',
+    tagline: 'Desert Ruins · Sniper Ridge',
+    accentColor: '#f97316',
+    crop: { x: 0.537, y: 0.415, w: 0.182, h: 0.138 },
+  },
+  {
+    id: 'alpine',
+    name: 'Alpine',
+    tagline: 'Snow Peaks · Precision Sightlines',
+    accentColor: '#38bdf8',
+    crop: { x: 0.161, y: 0.606, w: 0.182, h: 0.138 },
+  },
+  {
+    id: 'nexterra',
+    name: 'NexTerra',
+    tagline: 'Neo Skyline · Anti-Gravity Zone',
+    accentColor: '#a855f7',
+    crop: { x: 0.349, y: 0.606, w: 0.182, h: 0.138 },
+  },
+  {
+    id: 'solara',
+    name: 'Solara',
+    tagline: 'Cherry Blossom Sanctuary',
+    accentColor: '#ec4899',
+    crop: { x: 0.537, y: 0.606, w: 0.182, h: 0.138 },
+  },
 ];
 
-export const GAME_MODES = [
-  { id: 'ranked', name: 'Ranked Match', players: '50 Players · BR' },
-  { id: 'clash', name: 'Clash Squad', players: '4v4 Tactical Arena' },
-  { id: 'battle-royale', name: 'Battle Royale', players: 'Classic Survival' },
-  { id: 'lone-wolf', name: 'Lone Wolf', players: '1v1 / 2v2 Duel' },
+export type RankedSidebarTab = 'RANKED' | 'CLASSIC' | 'CUSTOM';
+
+export const RANKED_SUB_MODES = [
+  {
+    id: 'br-ranked',
+    name: 'BR-RANKED',
+    players: '50 Players · BR',
+    crop: { x: 0.194, y: 0.242, w: 0.059, h: 0.088 },
+  },
+  {
+    id: 'cs-ranked',
+    name: 'CS-RANKED',
+    players: '4v4 Clash Squad',
+    crop: { x: 0.348, y: 0.242, w: 0.059, h: 0.088 },
+  },
+  {
+    id: 'duo-ranked',
+    name: 'DUO-RANKED',
+    players: '2v2 Duo Arena',
+    crop: { x: 0.501, y: 0.242, w: 0.059, h: 0.088 },
+  },
+  {
+    id: 'squad-ranked',
+    name: 'SQUAD-RANKED',
+    players: '4-Player Squad',
+    crop: { x: 0.654, y: 0.242, w: 0.059, h: 0.088 },
+  },
 ] as const;
+
+export type MailFolderId = 'SYSTEM' | 'FRIEND' | 'GUILD' | 'NOTIFICATION';
+
+export interface MailAttachment {
+  id: string;
+  label: string;
+  qtyText: string;
+  crop: { x: number; y: number; w: number; h: number };
+  coinsDelta: number;
+  diamondsDelta: number;
+}
+
+export interface MailEntry {
+  id: string;
+  folder: MailFolderId;
+  title: string;
+  from: string;
+  timeAgo: string;
+  read: boolean;
+  claimed: boolean;
+  iconCrop: { x: number; y: number; w: number; h: number };
+  greeting: string;
+  body: string;
+  signature: string;
+  attachments: MailAttachment[];
+}
+
+export const INITIAL_MAILS: MailEntry[] = [
+  {
+    id: 'booyah-rewards',
+    folder: 'SYSTEM',
+    title: 'Booyah! Rewards',
+    from: 'Garena Free Fire',
+    timeAgo: '2h ago',
+    read: false,
+    claimed: false,
+    iconCrop: { x: 0.168, y: 0.145, w: 0.062, h: 0.105 },
+    greeting: 'Dear Survivor,',
+    body: 'Congratulations on your amazing performance!\nHere are your Booyah! Rewards for the latest match.\nKeep playing and show your skills!',
+    signature: '— Team Free Fire',
+    attachments: [
+      {
+        id: 'att-diamonds',
+        label: 'Diamonds',
+        qtyText: 'x100',
+        crop: { x: 0.538, y: 0.648, w: 0.072, h: 0.135 },
+        coinsDelta: 0,
+        diamondsDelta: 100,
+      },
+      {
+        id: 'att-exp',
+        label: 'EXP Boost',
+        qtyText: 'x500',
+        crop: { x: 0.629, y: 0.648, w: 0.072, h: 0.135 },
+        coinsDelta: 1500,
+        diamondsDelta: 0,
+      },
+      {
+        id: 'att-crate',
+        label: 'Heroic Crate',
+        qtyText: 'x1',
+        crop: { x: 0.719, y: 0.648, w: 0.072, h: 0.135 },
+        coinsDelta: 2500,
+        diamondsDelta: 0,
+      },
+      {
+        id: 'att-jacket',
+        label: 'Red Phantom Jacket',
+        qtyText: 'x1',
+        crop: { x: 0.808, y: 0.648, w: 0.072, h: 0.135 },
+        coinsDelta: 0,
+        diamondsDelta: 0,
+      },
+    ],
+  },
+  {
+    id: 'daily-login',
+    folder: 'SYSTEM',
+    title: 'Daily Login Reward',
+    from: 'System',
+    timeAgo: '5h ago',
+    read: false,
+    claimed: false,
+    iconCrop: { x: 0.168, y: 0.295, w: 0.062, h: 0.100 },
+    greeting: 'Dear Racer KABIR,',
+    body: 'Thank you for checking into the garage today!\nClaim your daily gold ticket bonus and diamond drop before midnight.',
+    signature: '— System Operations',
+    attachments: [
+      {
+        id: 'att-daily-diamonds',
+        label: 'Diamonds',
+        qtyText: 'x50',
+        crop: { x: 0.538, y: 0.648, w: 0.072, h: 0.135 },
+        coinsDelta: 2000,
+        diamondsDelta: 50,
+      },
+      {
+        id: 'att-daily-crate',
+        label: 'Supply Crate',
+        qtyText: 'x1',
+        crop: { x: 0.719, y: 0.648, w: 0.072, h: 0.135 },
+        coinsDelta: 1000,
+        diamondsDelta: 0,
+      },
+    ],
+  },
+  {
+    id: 'rank-season',
+    folder: 'SYSTEM',
+    title: 'Rank Season Rewards',
+    from: 'System',
+    timeAgo: '1d ago',
+    read: false,
+    claimed: false,
+    iconCrop: { x: 0.168, y: 0.438, w: 0.062, h: 0.102 },
+    greeting: 'Season 1 Contender,',
+    body: 'Your Heroic division milestone unlocked exclusive Rank Season chest rewards and extra rank protection tokens.',
+    signature: '— Ranked Committee',
+    attachments: [
+      {
+        id: 'att-season-crate',
+        label: 'Season Chest',
+        qtyText: 'x1',
+        crop: { x: 0.719, y: 0.648, w: 0.072, h: 0.135 },
+        coinsDelta: 5000,
+        diamondsDelta: 120,
+      },
+    ],
+  },
+  {
+    id: 'maintenance-comp',
+    folder: 'SYSTEM',
+    title: 'Maintenance Compensation',
+    from: 'System',
+    timeAgo: '1d ago',
+    read: true,
+    claimed: false,
+    iconCrop: { x: 0.168, y: 0.145, w: 0.062, h: 0.105 },
+    greeting: 'Dear Survivor,',
+    body: 'Thank you for your patience during the server upgrade. Enjoy this bonus compensation package!',
+    signature: '— Engineering Team',
+    attachments: [
+      {
+        id: 'att-maint-exp',
+        label: 'EXP Boost',
+        qtyText: 'x500',
+        crop: { x: 0.629, y: 0.648, w: 0.072, h: 0.135 },
+        coinsDelta: 3000,
+        diamondsDelta: 40,
+      },
+    ],
+  },
+  {
+    id: 'event-reward',
+    folder: 'SYSTEM',
+    title: 'Event Reward',
+    from: 'System',
+    timeAgo: '2d ago',
+    read: true,
+    claimed: false,
+    iconCrop: { x: 0.168, y: 0.722, w: 0.062, h: 0.105 },
+    greeting: 'Event Winner,',
+    body: 'You completed the Neon Drift weekend challenge! Collect your diamond voucher below.',
+    signature: '— Events Team',
+    attachments: [
+      {
+        id: 'att-event-dia',
+        label: 'Diamonds',
+        qtyText: 'x80',
+        crop: { x: 0.538, y: 0.648, w: 0.072, h: 0.135 },
+        coinsDelta: 0,
+        diamondsDelta: 80,
+      },
+    ],
+  },
+  {
+    id: 'friend-riya-gift',
+    folder: 'FRIEND',
+    title: 'Squad Gift from Riya',
+    from: 'Riya_Racer',
+    timeAgo: '45m ago',
+    read: false,
+    claimed: false,
+    iconCrop: { x: 0.168, y: 0.145, w: 0.062, h: 0.105 },
+    greeting: 'Hey KABIR!',
+    body: 'Sent you a fuel crate before our Ranked BR squad drop tonight. Accept and join my lobby!',
+    signature: '— Riya_Racer',
+    attachments: [
+      {
+        id: 'att-friend-dia',
+        label: 'Friend Diamonds',
+        qtyText: 'x25',
+        crop: { x: 0.538, y: 0.648, w: 0.072, h: 0.135 },
+        coinsDelta: 1200,
+        diamondsDelta: 25,
+      },
+    ],
+  },
+  {
+    id: 'guild-war-bonus',
+    folder: 'GUILD',
+    title: 'Guild Tournament Bonus',
+    from: 'Apex Racers Guild',
+    timeAgo: '3h ago',
+    read: false,
+    claimed: false,
+    iconCrop: { x: 0.168, y: 0.438, w: 0.062, h: 0.102 },
+    greeting: 'Guild Captain,',
+    body: 'Your guild ranked Top 3 in Weekly Clash Wars. Claim guild treasury coins and crate.',
+    signature: '— Guild Officer Axel.Speed',
+    attachments: [
+      {
+        id: 'att-guild-crate',
+        label: 'Guild Crate',
+        qtyText: 'x1',
+        crop: { x: 0.719, y: 0.648, w: 0.072, h: 0.135 },
+        coinsDelta: 4500,
+        diamondsDelta: 60,
+      },
+    ],
+  },
+  {
+    id: 'guild-weekly-checkin',
+    folder: 'GUILD',
+    title: 'Guild Dog Tags Cleared',
+    from: 'Apex Racers Guild',
+    timeAgo: '1d ago',
+    read: false,
+    claimed: false,
+    iconCrop: { x: 0.168, y: 0.295, w: 0.062, h: 0.100 },
+    greeting: 'Guild Member,',
+    body: 'All 2,000 Guild Dog Tags reached! Collect your bonus EXP card.',
+    signature: '— Guild System',
+    attachments: [
+      {
+        id: 'att-guild-exp',
+        label: 'EXP Card',
+        qtyText: 'x500',
+        crop: { x: 0.629, y: 0.648, w: 0.072, h: 0.135 },
+        coinsDelta: 1500,
+        diamondsDelta: 0,
+      },
+    ],
+  },
+  {
+    id: 'notif-patch-notes',
+    folder: 'NOTIFICATION',
+    title: 'Ranked Season 1 Live!',
+    from: 'Announcement',
+    timeAgo: '6h ago',
+    read: true,
+    claimed: true,
+    iconCrop: { x: 0.168, y: 0.295, w: 0.062, h: 0.100 },
+    greeting: 'Attention Survivors,',
+    body: 'Ranked Season 1 is now active with Bermuda, Purgatory, Kalahari, Alpine, NexTerra, and Solara maps unlocked.',
+    signature: '— Operations Desk',
+    attachments: [],
+  },
+];
 
 export type SettingsTabId =
   | 'SENSITIVITY'
@@ -263,32 +599,25 @@ export const DEFAULT_GAME_SETTINGS: GameSettingsState = {
   showHelmet: true,
 };
 
-export const WEAPON_LOADOUT_OPTIONS = [
-  { id: 'valkyrie', name: 'Valkyrie SMG', stat: 'Fire Rate 92 · Close-Mid' },
-  { id: 'railgun', name: 'Apex Railgun', stat: 'Damage 98 · Precision' },
-  { id: 'striker', name: 'Striker Shotgun', stat: 'Burst 94 · Tactical' },
-  { id: 'plasma', name: 'Plasma Rifle', stat: 'Armor Break 90 · Assault' },
-] as const;
-
 export type ArmoryCategoryId =
-  | 'RIFLE'
-  | 'SMG'
-  | 'SHOTGUN'
+  | 'M4A1'
+  | 'AK-47'
+  | 'MP5'
+  | 'M10'
   | 'SNIPER'
-  | 'PISTOL'
-  | 'MELEE'
-  | 'GRENADE'
-  | 'OTHERS';
+  | 'DESERT EAGLE'
+  | 'KATANA'
+  | 'GRENADE';
 
 export const ARMORY_CATEGORIES: Array<{ id: ArmoryCategoryId; label: string }> = [
-  { id: 'RIFLE', label: 'RIFLE' },
-  { id: 'SMG', label: 'SMG' },
-  { id: 'SHOTGUN', label: 'SHOTGUN' },
+  { id: 'M4A1', label: 'M4A1' },
+  { id: 'AK-47', label: 'AK-47' },
+  { id: 'MP5', label: 'MP5' },
+  { id: 'M10', label: 'M10' },
   { id: 'SNIPER', label: 'SNIPER' },
-  { id: 'PISTOL', label: 'PISTOL' },
-  { id: 'MELEE', label: 'MELEE' },
+  { id: 'DESERT EAGLE', label: 'DESERT EAGLE' },
+  { id: 'KATANA', label: 'KATANA' },
   { id: 'GRENADE', label: 'GRENADE' },
-  { id: 'OTHERS', label: 'OTHERS' },
 ];
 
 export interface ArmorySkinVariant {
@@ -298,7 +627,6 @@ export interface ArmorySkinVariant {
   glowRgba: string;
   cssFilter: string;
   bottomCrop: { x: number; y: number; w: number; h: number };
-  sideCrop?: { x: number; y: number; w: number; h: number };
   deltas: {
     damage: number;
     fireRate: number;
@@ -315,7 +643,6 @@ export const ARMORY_SKIN_VARIANTS: ArmorySkinVariant[] = [
     glowRgba: 'rgba(239, 68, 68, 0.55)',
     cssFilter: 'none',
     bottomCrop: { x: 0.134, y: 0.824, w: 0.15, h: 0.102 },
-    sideCrop: { x: 0.844, y: 0.212, w: 0.138, h: 0.095 },
     deltas: { damage: 2, fireRate: 1, range: -1, accuracy: 2 },
   },
   {
@@ -325,7 +652,6 @@ export const ARMORY_SKIN_VARIANTS: ArmorySkinVariant[] = [
     glowRgba: 'rgba(56, 189, 248, 0.55)',
     cssFilter: 'hue-rotate(195deg) saturate(1.25) brightness(1.06)',
     bottomCrop: { x: 0.312, y: 0.822, w: 0.152, h: 0.11 },
-    sideCrop: { x: 0.844, y: 0.326, w: 0.138, h: 0.095 },
     deltas: { damage: 1, fireRate: 2, range: 1, accuracy: 1 },
   },
   {
@@ -335,7 +661,6 @@ export const ARMORY_SKIN_VARIANTS: ArmorySkinVariant[] = [
     glowRgba: 'rgba(250, 204, 21, 0.5)',
     cssFilter: 'hue-rotate(36deg) saturate(0.85) brightness(1.16)',
     bottomCrop: { x: 0.482, y: 0.822, w: 0.152, h: 0.11 },
-    sideCrop: { x: 0.844, y: 0.441, w: 0.138, h: 0.095 },
     deltas: { damage: 2, fireRate: 0, range: 2, accuracy: 2 },
   },
   {
@@ -345,7 +670,6 @@ export const ARMORY_SKIN_VARIANTS: ArmorySkinVariant[] = [
     glowRgba: 'rgba(168, 85, 247, 0.55)',
     cssFilter: 'hue-rotate(265deg) saturate(1.3) brightness(0.98)',
     bottomCrop: { x: 0.652, y: 0.822, w: 0.152, h: 0.11 },
-    sideCrop: { x: 0.844, y: 0.556, w: 0.138, h: 0.095 },
     deltas: { damage: 1, fireRate: 2, range: 0, accuracy: 2 },
   },
   {
@@ -364,7 +688,6 @@ export interface ArmoryWeaponSpec {
   category: ArmoryCategoryId;
   name: string;
   baseLevel: number;
-  description: string;
   baseStats: {
     damage: number;
     fireRate: number;
@@ -376,95 +699,69 @@ export interface ArmoryWeaponSpec {
 export const ARMORY_WEAPONS: ArmoryWeaponSpec[] = [
   {
     id: 'm4a1',
-    category: 'RIFLE',
+    category: 'M4A1',
     name: 'M4A1',
     baseLevel: 7,
-    description:
-      'A legendary rifle with fire dragon skin. High damage and excellent accuracy.',
     baseStats: { damage: 72, fireRate: 68, range: 64, accuracy: 74 },
   },
   {
     id: 'ak47',
-    category: 'RIFLE',
+    category: 'AK-47',
     name: 'AK-47',
-    baseLevel: 6,
-    description:
-      'Heavy-caliber assault rifle built for devastating armor penetration.',
-    baseStats: { damage: 84, fireRate: 56, range: 66, accuracy: 60 },
+    baseLevel: 7,
+    baseStats: { damage: 86, fireRate: 64, range: 74, accuracy: 78 },
   },
   {
     id: 'mp5',
-    category: 'SMG',
+    category: 'MP5',
     name: 'MP5',
     baseLevel: 6,
-    description:
-      'Ultra-fast tactical SMG engineered for rapid close-quarters dominance.',
     baseStats: { damage: 54, fireRate: 90, range: 44, accuracy: 72 },
   },
   {
-    id: 'm1887',
-    category: 'SHOTGUN',
-    name: 'M1887',
+    id: 'm10',
+    category: 'M10',
+    name: 'M10',
     baseLevel: 5,
-    description:
-      'Double-barrel close-range breaker capable of one-burst eliminations.',
     baseStats: { damage: 94, fireRate: 38, range: 28, accuracy: 58 },
   },
   {
-    id: 'awm',
+    id: 'sniper',
     category: 'SNIPER',
-    name: 'AWM',
+    name: 'SNIPER',
     baseLevel: 7,
-    description:
-      'Long-range precision bolt-action sniper rifle with lethal stopping power.',
     baseStats: { damage: 96, fireRate: 26, range: 96, accuracy: 94 },
   },
   {
     id: 'deagle',
-    category: 'PISTOL',
+    category: 'DESERT EAGLE',
     name: 'DESERT EAGLE',
     baseLevel: 5,
-    description:
-      'High-impact sidearm delivering rifle-grade punch in a compact frame.',
     baseStats: { damage: 76, fireRate: 48, range: 52, accuracy: 70 },
   },
   {
     id: 'katana',
-    category: 'MELEE',
-    name: 'CYBER KATANA',
+    category: 'KATANA',
+    name: 'KATANA',
     baseLevel: 6,
-    description:
-      'Razor-edged plasma blade built for silent takedowns and sprint mobility.',
     baseStats: { damage: 88, fireRate: 78, range: 18, accuracy: 92 },
   },
   {
     id: 'frag',
     category: 'GRENADE',
-    name: 'FRAG NOVA',
+    name: 'GRENADE',
     baseLevel: 4,
-    description:
-      'High-explosive tactical charge with wide blast radius and thermal pulse.',
     baseStats: { damage: 92, fireRate: 30, range: 55, accuracy: 76 },
-  },
-  {
-    id: 'crossbow',
-    category: 'OTHERS',
-    name: 'APEX CROSSBOW',
-    baseLevel: 5,
-    description:
-      'Stealth tactical launcher firing high-velocity explosive bolts.',
-    baseStats: { damage: 82, fireRate: 40, range: 74, accuracy: 86 },
   },
 ];
 
-export type CharacterRoleFilter = 'ALL' | 'FIGHTER' | 'DEFENDER' | 'SUPPORT';
-export type CharacterSubTab = 'CHARACTER' | 'LOADOUT' | 'VAULT';
+export type CharacterGenderFilter = 'ALL' | 'MALE' | 'FEMALE';
 
 export interface CharacterEntry {
   id: string;
   name: string;
   genderSymbol: '♂' | '♀';
-  role: Exclude<CharacterRoleFilter, 'ALL'>;
+  role: 'FIGHTER' | 'DEFENDER' | 'SUPPORT';
   level: number;
   xp: number;
   maxXp: number;
@@ -475,7 +772,6 @@ export interface CharacterEntry {
   skillLevel: number;
   skillDesc: string;
   defaultBio: string;
-  vaultOutfit: string;
 }
 
 export const CHARACTER_ROSTER: CharacterEntry[] = [
@@ -494,7 +790,6 @@ export const CHARACTER_ROSTER: CharacterEntry[] = [
     skillLevel: 6,
     skillDesc: 'Increases movement speed while driving by 25%.',
     defaultBio: 'A true racer, never gives up. Dreams big, races harder!',
-    vaultOutfit: 'Crimson Apex Jacket',
   },
   {
     id: 'riya',
@@ -511,7 +806,6 @@ export const CHARACTER_ROSTER: CharacterEntry[] = [
     skillLevel: 5,
     skillDesc: 'Boosts squad acceleration and shield recovery by 18%.',
     defaultBio: 'Precision drift specialist and fearless squad tactician.',
-    vaultOutfit: 'Scarlet Drift Suit',
   },
   {
     id: 'veer',
@@ -528,7 +822,6 @@ export const CHARACTER_ROSTER: CharacterEntry[] = [
     skillLevel: 6,
     skillDesc: 'Reduces incoming collision and weapon damage by 20%.',
     defaultBio: 'Frontline enforcer who never yields a single corner.',
-    vaultOutfit: 'Titan Street Armor',
   },
   {
     id: 'aarav',
@@ -545,7 +838,6 @@ export const CHARACTER_ROSTER: CharacterEntry[] = [
     skillLevel: 5,
     skillDesc: 'Grants +15% weapon reload speed after eliminations.',
     defaultBio: 'Night-circuit challenger powered by neon reflexes.',
-    vaultOutfit: 'Cobalt Neon Hoodie',
   },
   {
     id: 'zara',
@@ -562,7 +854,6 @@ export const CHARACTER_ROSTER: CharacterEntry[] = [
     skillLevel: 6,
     skillDesc: 'Reveals nearby rivals and restores 12 HP on boost.',
     defaultBio: 'Tech prodigy mapping every shortcut across Neo City.',
-    vaultOutfit: 'Violet Pulse Rig',
   },
   {
     id: 'dev',
@@ -579,7 +870,6 @@ export const CHARACTER_ROSTER: CharacterEntry[] = [
     skillLevel: 5,
     skillDesc: 'Deploys reinforced ballistic plating in squad fights.',
     defaultBio: 'Calm under fire, built for high-stakes ranked battles.',
-    vaultOutfit: 'Stealth Shade Vest',
   },
   {
     id: 'sana',
@@ -596,7 +886,6 @@ export const CHARACTER_ROSTER: CharacterEntry[] = [
     skillLevel: 5,
     skillDesc: 'Improves strafe agility and sprint speed by 22%.',
     defaultBio: 'Fastest getaway driver on the coastal highway.',
-    vaultOutfit: 'Gold Rush Bomber',
   },
   {
     id: 'rohan',
@@ -613,7 +902,6 @@ export const CHARACTER_ROSTER: CharacterEntry[] = [
     skillLevel: 6,
     skillDesc: 'Increases critical headshot damage by 18% in ranked.',
     defaultBio: 'Street-track champion chasing Grandmaster glory.',
-    vaultOutfit: 'Crimson Bandana Gear',
   },
   {
     id: 'ishita',
@@ -630,7 +918,6 @@ export const CHARACTER_ROSTER: CharacterEntry[] = [
     skillLevel: 5,
     skillDesc: 'Absorbs 25% explosive damage and stabilizes recoil.',
     defaultBio: 'Cyber-ops strategist anchoring the squad defense.',
-    vaultOutfit: 'Aegis Cyber Jacket',
   },
 ];
 
@@ -650,14 +937,6 @@ export function dampValue(
   const dt = clamp(deltaSec, 0, 0.1);
   const alpha = 1 - Math.exp(-lambda * dt);
   return current + (target - current) * alpha;
-}
-
-export function clampOrbitCameraDistance(distance: number): number {
-  return clamp(
-    distance,
-    LOBBY_CAMERA_DEFAULTS.minDistance,
-    LOBBY_CAMERA_DEFAULTS.maxDistance,
-  );
 }
 
 /**
@@ -793,7 +1072,7 @@ export function filterArmoryWeaponsByCategory(
 export function computeWeaponAttributes(
   weapon: ArmoryWeaponSpec,
   skin: ArmorySkinVariant,
-  level: number,
+  level = weapon.baseLevel,
 ) {
   const levelBonus = Math.max(0, level - weapon.baseLevel) * 3;
   return {
@@ -805,35 +1084,20 @@ export function computeWeaponAttributes(
   };
 }
 
-export function upgradeWeaponLevel(
-  currentLevel: number,
-  currentCoins: number,
-): { upgraded: boolean; nextLevel: number; nextCoins: number; cost: number } {
-  const cost = 2500 + currentLevel * 500;
-  if (currentLevel >= 15 || currentCoins < cost) {
-    return { upgraded: false, nextLevel: currentLevel, nextCoins: currentCoins, cost };
-  }
-  return {
-    upgraded: true,
-    nextLevel: currentLevel + 1,
-    nextCoins: currentCoins - cost,
-    cost,
-  };
-}
-
-export function filterCharactersByRole(
-  role: CharacterRoleFilter,
+export function filterCharactersByGender(
+  gender: CharacterGenderFilter,
 ): CharacterEntry[] {
-  if (role === 'ALL') return CHARACTER_ROSTER;
-  return CHARACTER_ROSTER.filter((c) => c.role === role);
+  if (gender === 'ALL') return CHARACTER_ROSTER;
+  const symbol = gender === 'MALE' ? '♂' : '♀';
+  return CHARACTER_ROSTER.filter((c) => c.genderSymbol === symbol);
 }
 
 export function cycleCharacterId(
   currentId: string,
   direction: -1 | 1,
-  role: CharacterRoleFilter = 'ALL',
+  gender: CharacterGenderFilter = 'ALL',
 ): string {
-  const list = filterCharactersByRole(role);
+  const list = filterCharactersByGender(gender);
   if (list.length === 0) return currentId;
   const idx = list.findIndex((c) => c.id === currentId);
   if (idx === -1) return list[0].id;
@@ -847,6 +1111,55 @@ export function resetSensitivitySettings(): SensitivitySettings {
 
 export function getRankMapById(mapId: string): RankMapOption {
   return RANK_MAPS.find((m) => m.id === mapId) ?? RANK_MAPS[0];
+}
+
+export function countUnreadMailsByFolder(
+  mails: MailEntry[],
+  folder: MailFolderId,
+): number {
+  return mails.filter((m) => m.folder === folder && !m.read).length;
+}
+
+export function claimMailRewards(
+  mails: MailEntry[],
+  mailId: string,
+): { nextMails: MailEntry[]; coinsAdded: number; diamondsAdded: number } {
+  let coinsAdded = 0;
+  let diamondsAdded = 0;
+  const nextMails = mails.map((m) => {
+    if (m.id !== mailId || m.claimed) return m;
+    for (const att of m.attachments) {
+      coinsAdded += att.coinsDelta;
+      diamondsAdded += att.diamondsDelta;
+    }
+    return { ...m, read: true, claimed: true };
+  });
+  return { nextMails, coinsAdded, diamondsAdded };
+}
+
+export function claimAllMailRewards(mails: MailEntry[]): {
+  nextMails: MailEntry[];
+  coinsAdded: number;
+  diamondsAdded: number;
+  claimedCount: number;
+} {
+  let coinsAdded = 0;
+  let diamondsAdded = 0;
+  let claimedCount = 0;
+  const nextMails = mails.map((m) => {
+    if (m.claimed) return { ...m, read: true };
+    claimedCount += 1;
+    for (const att of m.attachments) {
+      coinsAdded += att.coinsDelta;
+      diamondsAdded += att.diamondsDelta;
+    }
+    return { ...m, read: true, claimed: true };
+  });
+  return { nextMails, coinsAdded, diamondsAdded, claimedCount };
+}
+
+export function deleteMailById(mails: MailEntry[], mailId: string): MailEntry[] {
+  return mails.filter((m) => m.id !== mailId);
 }
 
 function configureTexture(
@@ -1992,21 +2305,873 @@ function isSoftwareWebGLContext(gl: WebGLRenderingContext | WebGL2RenderingConte
   }
 }
 
+interface LobbyCharacterVisualSpec {
+  jacket: number;
+  accent: number;
+  shirt: number;
+  pants: number;
+  shoes: number;
+  skin: number;
+  hair: number;
+  hairStyle: 'spiky' | 'swept' | 'long' | 'ponytail' | 'bob';
+  accessory: 'sunglasses' | 'glasses' | 'headband' | 'beard' | 'none';
+  isFemale: boolean;
+}
+
+const LOBBY_CHARACTER_STYLES: Record<string, LobbyCharacterVisualSpec> = {
+  kabir: {
+    jacket: 0x161a23,
+    accent: 0xdc2626,
+    shirt: 0xf8fafc,
+    pants: 0x11151d,
+    shoes: 0xdc2626,
+    skin: 0xe3b494,
+    hair: 0x171412,
+    hairStyle: 'spiky',
+    accessory: 'sunglasses',
+    isFemale: false,
+  },
+  riya: {
+    jacket: 0xb91c1c,
+    accent: 0xf43f5e,
+    shirt: 0x18181b,
+    pants: 0x1e293b,
+    shoes: 0xf43f5e,
+    skin: 0xedc0a4,
+    hair: 0x3b1810,
+    hairStyle: 'long',
+    accessory: 'none',
+    isFemale: true,
+  },
+  veer: {
+    jacket: 0x1e293b,
+    accent: 0xf97316,
+    shirt: 0x111827,
+    pants: 0x0f172a,
+    shoes: 0xf97316,
+    skin: 0xd8a380,
+    hair: 0x1a1614,
+    hairStyle: 'swept',
+    accessory: 'beard',
+    isFemale: false,
+  },
+  aarav: {
+    jacket: 0x1e3a8a,
+    accent: 0x38bdf8,
+    shirt: 0xf1f5f9,
+    pants: 0x0f172a,
+    shoes: 0x38bdf8,
+    skin: 0xe7baa0,
+    hair: 0x18181b,
+    hairStyle: 'spiky',
+    accessory: 'none',
+    isFemale: false,
+  },
+  zara: {
+    jacket: 0x3b0764,
+    accent: 0xa855f7,
+    shirt: 0x1e1b4b,
+    pants: 0x18181b,
+    shoes: 0xa855f7,
+    skin: 0xf0c9b4,
+    hair: 0x9333ea,
+    hairStyle: 'ponytail',
+    accessory: 'none',
+    isFemale: true,
+  },
+  dev: {
+    jacket: 0x1f2937,
+    accent: 0xeab308,
+    shirt: 0x0f172a,
+    pants: 0x111827,
+    shoes: 0xeab308,
+    skin: 0xdda985,
+    hair: 0x171412,
+    hairStyle: 'swept',
+    accessory: 'sunglasses',
+    isFemale: false,
+  },
+  sana: {
+    jacket: 0xca8a04,
+    accent: 0xfacc15,
+    shirt: 0x18181b,
+    pants: 0x1e293b,
+    shoes: 0xfacc15,
+    skin: 0xebc0a6,
+    hair: 0x451f10,
+    hairStyle: 'long',
+    accessory: 'none',
+    isFemale: true,
+  },
+  rohan: {
+    jacket: 0xd97706,
+    accent: 0xef4444,
+    shirt: 0xf8fafc,
+    pants: 0x1f2937,
+    shoes: 0xef4444,
+    skin: 0xd9a27c,
+    hair: 0x18181b,
+    hairStyle: 'spiky',
+    accessory: 'headband',
+    isFemale: false,
+  },
+  ishita: {
+    jacket: 0x0f172a,
+    accent: 0x06b6d4,
+    shirt: 0xbe123c,
+    pants: 0x111827,
+    shoes: 0x06b6d4,
+    skin: 0xf0c6ae,
+    hair: 0x141418,
+    hairStyle: 'bob',
+    accessory: 'glasses',
+    isFemale: true,
+  },
+};
+
+function createLobbyCharacterGroup(
+  characterId: string,
+  heldWeapon?: { id: string; skin: ArmorySkinVariant } | null,
+): {
+  root: THREE.Group;
+  bodyPivot: THREE.Group;
+  podiumGroup: THREE.Group;
+} {
+  const spec = LOBBY_CHARACTER_STYLES[characterId] ?? LOBBY_CHARACTER_STYLES.kabir;
+  const root = new THREE.Group();
+  const bodyPivot = new THREE.Group();
+  const podiumGroup = new THREE.Group();
+  root.add(podiumGroup);
+  root.add(bodyPivot);
+
+  const jacketMat = new THREE.MeshStandardMaterial({
+    color: spec.jacket,
+    roughness: 0.42,
+    metalness: 0.18,
+    envMapIntensity: 1.1,
+  });
+  const accentMat = new THREE.MeshStandardMaterial({
+    color: spec.accent,
+    roughness: 0.35,
+    metalness: 0.22,
+    emissive: spec.accent,
+    emissiveIntensity: 0.16,
+  });
+  const shirtMat = new THREE.MeshStandardMaterial({
+    color: spec.shirt,
+    roughness: 0.72,
+    metalness: 0.05,
+  });
+  const pantsMat = new THREE.MeshStandardMaterial({
+    color: spec.pants,
+    roughness: 0.65,
+    metalness: 0.12,
+  });
+  const shoeMat = new THREE.MeshStandardMaterial({
+    color: spec.shoes,
+    roughness: 0.32,
+    metalness: 0.18,
+  });
+  const soleMat = new THREE.MeshStandardMaterial({
+    color: 0xf8fafc,
+    roughness: 0.45,
+  });
+  const skinMat = new THREE.MeshStandardMaterial({
+    color: spec.skin,
+    roughness: 0.58,
+    metalness: 0.04,
+  });
+  const hairMat = new THREE.MeshStandardMaterial({
+    color: spec.hair,
+    roughness: 0.55,
+    metalness: 0.1,
+  });
+  const gloveMat = new THREE.MeshStandardMaterial({
+    color: 0x111318,
+    roughness: 0.45,
+    metalness: 0.2,
+  });
+  const neonMat = new THREE.MeshBasicMaterial({
+    color: 0x38bdf8,
+  });
+
+  // Glowing Blue Neon Floor Podium Ring
+  const outerTorus = new THREE.Mesh(
+    new THREE.TorusGeometry(0.68, 0.028, 12, 48),
+    neonMat,
+  );
+  outerTorus.rotation.x = Math.PI / 2;
+  outerTorus.position.y = 0.025;
+  podiumGroup.add(outerTorus);
+
+  const innerRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.46, 0.52, 48),
+    new THREE.MeshBasicMaterial({
+      color: 0x7dd3fc,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.78,
+    }),
+  );
+  innerRing.rotation.x = -Math.PI / 2;
+  innerRing.position.y = 0.015;
+  podiumGroup.add(innerRing);
+
+  const padDisc = new THREE.Mesh(
+    new THREE.CircleGeometry(0.66, 40),
+    new THREE.MeshBasicMaterial({
+      color: 0x0ea5e9,
+      transparent: true,
+      opacity: 0.18,
+      depthWrite: false,
+    }),
+  );
+  padDisc.rotation.x = -Math.PI / 2;
+  padDisc.position.y = 0.01;
+  podiumGroup.add(padDisc);
+
+  const shoulderW = spec.isFemale ? 0.35 : 0.42;
+  const waistW = spec.isFemale ? 0.24 : 0.3;
+  const hipW = spec.isFemale ? 0.31 : 0.31;
+
+  // Boots / Sneakers + Articulated Legs
+  for (const side of [-1, 1]) {
+    const xPos = side * 0.115;
+    const sole = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.056, 0.12, 6, 12),
+      soleMat,
+    );
+    sole.rotation.x = Math.PI / 2;
+    sole.scale.set(1.05, 1.0, 0.52);
+    sole.position.set(xPos, 0.028, 0.032);
+    sole.rotation.y = side * 0.08;
+    sole.castShadow = true;
+    bodyPivot.add(sole);
+
+    const upper = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.05, 0.1, 6, 12),
+      shoeMat,
+    );
+    upper.rotation.x = Math.PI / 2;
+    upper.scale.set(1.0, 1.0, 0.85);
+    upper.position.set(xPos, 0.072, 0.02);
+    upper.rotation.y = side * 0.08;
+    upper.castShadow = true;
+    bodyPivot.add(upper);
+
+    // Legs / Tactical Cargo Pants (thigh + knee + calf)
+    const calf = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.054, 0.32, 8, 14),
+      pantsMat,
+    );
+    calf.position.set(xPos, 0.28, -0.01);
+    calf.castShadow = true;
+    bodyPivot.add(calf);
+
+    const thigh = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.066, 0.34, 8, 14),
+      pantsMat,
+    );
+    thigh.position.set(xPos * 0.96, 0.67, 0.005);
+    thigh.castShadow = true;
+    bodyPivot.add(thigh);
+
+    const kneePad = new THREE.Mesh(
+      new THREE.SphereGeometry(0.044, 10, 10),
+      accentMat,
+    );
+    kneePad.scale.set(0.95, 1.15, 0.55);
+    kneePad.position.set(xPos, 0.48, 0.045);
+    bodyPivot.add(kneePad);
+  }
+
+  // Pelvis / Belt
+  const pelvis = new THREE.Mesh(
+    new THREE.CylinderGeometry(waistW * 0.52, hipW * 0.52, 0.16, 16),
+    pantsMat,
+  );
+  pelvis.scale.set(1.0, 1.0, 0.66);
+  pelvis.position.set(0, 0.89, 0);
+  pelvis.castShadow = true;
+  bodyPivot.add(pelvis);
+
+  const belt = new THREE.Mesh(
+    new THREE.TorusGeometry(waistW * 0.46, 0.022, 8, 24),
+    accentMat,
+  );
+  belt.rotation.x = Math.PI / 2;
+  belt.scale.set(1.0, 0.72, 1.0);
+  belt.position.set(0, 0.965, 0);
+  bodyPivot.add(belt);
+
+  // Torso / Tapered Racing Jacket + Inner Tee
+  const torso = new THREE.Mesh(
+    new THREE.CylinderGeometry(shoulderW * 0.52, waistW * 0.5, 0.48, 18),
+    jacketMat,
+  );
+  torso.scale.set(1.0, 1.0, 0.64);
+  torso.position.set(0, 1.21, 0);
+  torso.castShadow = true;
+  bodyPivot.add(torso);
+
+  const innerShirt = new THREE.Mesh(
+    new THREE.CylinderGeometry(waistW * 0.28, waistW * 0.25, 0.44, 12),
+    shirtMat,
+  );
+  innerShirt.scale.set(1.0, 1.0, 0.42);
+  innerShirt.position.set(0, 1.21, 0.078);
+  bodyPivot.add(innerShirt);
+
+  for (const side of [-1, 1]) {
+    const lapel = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.024, 0.36, 6, 10),
+      accentMat,
+    );
+    lapel.position.set(side * (waistW * 0.25), 1.21, 0.088);
+    lapel.rotation.z = -side * 0.07;
+    bodyPivot.add(lapel);
+  }
+
+  const collar = new THREE.Mesh(
+    new THREE.TorusGeometry(0.095, 0.024, 10, 22),
+    accentMat,
+  );
+  collar.rotation.x = Math.PI / 2;
+  collar.position.set(0, 1.445, -0.005);
+  bodyPivot.add(collar);
+
+  // Sculpted Shoulders, Arms & Gloved Hands (idle stance OR tactical weapon-hold pose)
+  const isTwoHandRifle =
+    heldWeapon &&
+    ['ak47', 'm4a1', 'mp5', 'm10', 'sniper'].includes(heldWeapon.id);
+  const isOneHandSidearm = Boolean(heldWeapon && !isTwoHandRifle);
+
+  for (const side of [-1, 1]) {
+    const shoulderX = side * (shoulderW * 0.52 + 0.02);
+    const shoulderCap = new THREE.Mesh(
+      new THREE.SphereGeometry(0.06, 12, 12),
+      jacketMat,
+    );
+    shoulderCap.position.set(shoulderX, 1.39, 0);
+    shoulderCap.castShadow = true;
+    bodyPivot.add(shoulderCap);
+
+    if (isTwoHandRifle) {
+      const shoulderPos = new THREE.Vector3(shoulderX, 1.39, 0);
+      const elbowPos =
+        side < 0
+          ? new THREE.Vector3(-0.255, 1.155, 0.08)
+          : new THREE.Vector3(0.255, 1.145, 0.095);
+      const handPos =
+        side < 0
+          ? new THREE.Vector3(-0.128, 1.105, 0.222)
+          : new THREE.Vector3(0.082, 1.04, 0.236);
+      const upVec = new THREE.Vector3(0, 1, 0);
+
+      const upperDir = elbowPos.clone().sub(shoulderPos);
+      const upperArm = new THREE.Mesh(
+        new THREE.CapsuleGeometry(0.048, Math.max(0.12, upperDir.length() - 0.04), 8, 12),
+        jacketMat,
+      );
+      upperArm.position.copy(shoulderPos).lerp(elbowPos, 0.5);
+      upperArm.quaternion.setFromUnitVectors(upVec, upperDir.clone().normalize());
+      upperArm.castShadow = true;
+      bodyPivot.add(upperArm);
+
+      const stripeRing = new THREE.Mesh(
+        new THREE.TorusGeometry(0.05, 0.011, 8, 16),
+        accentMat,
+      );
+      stripeRing.position.copy(shoulderPos).lerp(elbowPos, 0.72);
+      stripeRing.quaternion.setFromUnitVectors(
+        new THREE.Vector3(0, 0, 1),
+        upperDir.clone().normalize(),
+      );
+      bodyPivot.add(stripeRing);
+
+      const elbowJoint = new THREE.Mesh(
+        new THREE.SphereGeometry(0.043, 10, 10),
+        jacketMat,
+      );
+      elbowJoint.position.copy(elbowPos);
+      elbowJoint.castShadow = true;
+      bodyPivot.add(elbowJoint);
+
+      const foreDir = handPos.clone().sub(elbowPos);
+      const forearm = new THREE.Mesh(
+        new THREE.CapsuleGeometry(0.038, Math.max(0.12, foreDir.length() - 0.03), 8, 12),
+        skinMat,
+      );
+      forearm.position.copy(elbowPos).lerp(handPos, 0.5);
+      forearm.quaternion.setFromUnitVectors(upVec, foreDir.clone().normalize());
+      forearm.castShadow = true;
+      bodyPivot.add(forearm);
+
+      const glove = new THREE.Mesh(
+        new THREE.SphereGeometry(0.044, 12, 12),
+        gloveMat,
+      );
+      glove.scale.set(0.88, 1.05, 0.96);
+      glove.position.copy(handPos);
+      glove.castShadow = true;
+      bodyPivot.add(glove);
+    } else if (isOneHandSidearm && side < 0) {
+      const upperArm = new THREE.Mesh(
+        new THREE.CapsuleGeometry(0.048, 0.21, 8, 12),
+        jacketMat,
+      );
+      upperArm.position.set(shoulderX - 0.02, 1.27, 0.045);
+      upperArm.rotation.x = -0.32;
+      upperArm.rotation.z = -0.18;
+      upperArm.castShadow = true;
+      bodyPivot.add(upperArm);
+
+      const stripeRing = new THREE.Mesh(
+        new THREE.TorusGeometry(0.05, 0.011, 8, 16),
+        accentMat,
+      );
+      stripeRing.rotation.x = Math.PI / 2 - 0.3;
+      stripeRing.position.set(shoulderX - 0.035, 1.22, 0.072);
+      bodyPivot.add(stripeRing);
+
+      const forearm = new THREE.Mesh(
+        new THREE.CapsuleGeometry(0.038, 0.2, 8, 12),
+        skinMat,
+      );
+      forearm.position.set(shoulderX - 0.045, 1.05, 0.14);
+      forearm.rotation.x = -0.78;
+      forearm.rotation.z = -0.08;
+      forearm.castShadow = true;
+      bodyPivot.add(forearm);
+
+      const glove = new THREE.Mesh(
+        new THREE.SphereGeometry(0.044, 12, 12),
+        gloveMat,
+      );
+      glove.scale.set(0.88, 1.08, 0.95);
+      glove.position.set(shoulderX - 0.04, 0.99, 0.205);
+      glove.castShadow = true;
+      bodyPivot.add(glove);
+    } else {
+      const elbowX = shoulderX + side * 0.05;
+      const upperArm = new THREE.Mesh(
+        new THREE.CapsuleGeometry(0.048, 0.21, 8, 12),
+        jacketMat,
+      );
+      upperArm.position.set((shoulderX + elbowX) * 0.5, 1.26, 0);
+      upperArm.rotation.z = side * 0.2;
+      upperArm.castShadow = true;
+      bodyPivot.add(upperArm);
+
+      const stripeRing = new THREE.Mesh(
+        new THREE.TorusGeometry(0.05, 0.011, 8, 16),
+        accentMat,
+      );
+      stripeRing.rotation.x = Math.PI / 2;
+      stripeRing.position.set(elbowX * 0.98, 1.22, 0);
+      bodyPivot.add(stripeRing);
+
+      const forearm = new THREE.Mesh(
+        new THREE.CapsuleGeometry(0.038, 0.2, 8, 12),
+        skinMat,
+      );
+      forearm.position.set(elbowX + side * 0.012, 1.03, 0.036);
+      forearm.rotation.z = side * 0.05;
+      forearm.rotation.x = -0.22;
+      forearm.castShadow = true;
+      bodyPivot.add(forearm);
+
+      const glove = new THREE.Mesh(
+        new THREE.SphereGeometry(0.044, 12, 12),
+        gloveMat,
+      );
+      glove.scale.set(0.85, 1.12, 0.92);
+      glove.position.set(elbowX + side * 0.01, 0.9, 0.068);
+      glove.castShadow = true;
+      bodyPivot.add(glove);
+    }
+  }
+
+  // Mount Equipped 3D Weapon right inside the character's hands when Show in Lobby is ON
+  if (heldWeapon) {
+    const heldGroup = createArmoryWeapon3DGroup(heldWeapon.id, heldWeapon.skin);
+    const heldMount = new THREE.Group();
+    heldMount.add(heldGroup);
+    if (isTwoHandRifle) {
+      heldMount.scale.setScalar(0.36);
+      heldMount.position.set(-0.015, 1.08, 0.235);
+      heldMount.rotation.set(0.12, 0.16, -0.32);
+    } else if (heldWeapon.id === 'katana') {
+      heldMount.scale.setScalar(0.38);
+      heldMount.position.set(-(shoulderW * 0.52 + 0.06), 0.99, 0.22);
+      heldMount.rotation.set(0.15, -0.45, -0.58);
+    } else if (heldWeapon.id === 'frag') {
+      heldMount.scale.setScalar(0.15);
+      heldMount.position.set(-(shoulderW * 0.52 + 0.06), 1.0, 0.21);
+    } else {
+      // Desert Eagle pistol
+      heldMount.scale.setScalar(0.24);
+      heldMount.position.set(-(shoulderW * 0.52 + 0.06), 1.02, 0.27);
+      heldMount.rotation.set(0.08, -Math.PI / 2 + 0.16, -0.22);
+    }
+    bodyPivot.add(heldMount);
+  }
+
+  // Neck + Sculpted Head
+  const neck = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.045, 0.052, 0.1, 14),
+    skinMat,
+  );
+  neck.position.set(0, 1.5, 0);
+  bodyPivot.add(neck);
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.118, 24, 20), skinMat);
+  head.scale.set(0.92, 1.06, 0.95);
+  head.position.set(0, 1.63, 0.01);
+  head.castShadow = true;
+  bodyPivot.add(head);
+
+  // Subtle Mouth & Nose Bridge
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.014, 10, 10), skinMat);
+  nose.scale.set(0.85, 1.1, 1.15);
+  nose.position.set(0, 1.622, 0.123);
+  bodyPivot.add(nose);
+
+  const lipMat = new THREE.MeshStandardMaterial({
+    color: spec.isFemale ? 0xc83e5b : 0xa36455,
+    roughness: 0.48,
+  });
+  const mouth = new THREE.Mesh(new THREE.CapsuleGeometry(0.006, 0.028, 4, 8), lipMat);
+  mouth.rotation.z = Math.PI / 2;
+  mouth.position.set(0, 1.578, 0.116);
+  bodyPivot.add(mouth);
+
+  // Hair styles
+  if (spec.hairStyle === 'long') {
+    const crown = new THREE.Mesh(new THREE.SphereGeometry(0.128, 22, 16), hairMat);
+    crown.scale.set(0.98, 0.98, 1.02);
+    crown.position.set(0, 1.658, -0.012);
+    bodyPivot.add(crown);
+
+    const backHair = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.098, 0.2, 8, 14),
+      hairMat,
+    );
+    backHair.scale.set(1.12, 1.0, 0.6);
+    backHair.position.set(0, 1.51, -0.078);
+    bodyPivot.add(backHair);
+
+    for (const side of [-1, 1]) {
+      const sideStrand = new THREE.Mesh(
+        new THREE.CapsuleGeometry(0.032, 0.18, 6, 10),
+        hairMat,
+      );
+      sideStrand.position.set(side * 0.098, 1.56, 0.015);
+      sideStrand.rotation.z = side * 0.08;
+      bodyPivot.add(sideStrand);
+    }
+  } else if (spec.hairStyle === 'bob') {
+    const crown = new THREE.Mesh(new THREE.SphereGeometry(0.128, 22, 16), hairMat);
+    crown.scale.set(1.0, 0.96, 1.02);
+    crown.position.set(0, 1.658, -0.012);
+    bodyPivot.add(crown);
+
+    const sideLocks = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.1, 0.08, 8, 14),
+      hairMat,
+    );
+    sideLocks.scale.set(1.15, 1.0, 0.65);
+    sideLocks.position.set(0, 1.57, -0.045);
+    bodyPivot.add(sideLocks);
+  } else if (spec.hairStyle === 'ponytail') {
+    const crown = new THREE.Mesh(new THREE.SphereGeometry(0.126, 22, 16), hairMat);
+    crown.position.set(0, 1.662, -0.012);
+    bodyPivot.add(crown);
+
+    const tail = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.042, 0.2, 8, 12),
+      hairMat,
+    );
+    tail.position.set(0, 1.55, -0.14);
+    tail.rotation.x = 0.45;
+    bodyPivot.add(tail);
+  } else if (spec.hairStyle === 'swept') {
+    const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.124, 20, 14), hairMat);
+    hairCap.scale.set(0.95, 0.85, 0.98);
+    hairCap.position.set(0, 1.672, -0.012);
+    bodyPivot.add(hairCap);
+  } else {
+    // Spiky hair
+    const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.124, 20, 14), hairMat);
+    hairCap.scale.set(0.96, 0.88, 0.98);
+    hairCap.position.set(0, 1.672, -0.012);
+    bodyPivot.add(hairCap);
+
+    for (let i = -2; i <= 2; i++) {
+      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.032, 0.085, 6), hairMat);
+      spike.position.set(i * 0.035, 1.768, 0.028 - Math.abs(i) * 0.01);
+      spike.rotation.x = 0.35;
+      spike.rotation.z = -i * 0.14;
+      bodyPivot.add(spike);
+    }
+  }
+
+  // Eyes / Brows / Accessories (positioned in front of head surface z = 0.122)
+  if (spec.accessory === 'sunglasses') {
+    const shades = new THREE.Mesh(
+      new THREE.BoxGeometry(0.175, 0.044, 0.032),
+      new THREE.MeshStandardMaterial({ color: 0x05070c, metalness: 0.85, roughness: 0.08 }),
+    );
+    shades.position.set(0, 1.648, 0.118);
+    bodyPivot.add(shades);
+  } else {
+    const scleraMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+    const pupilMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+    const browMat = new THREE.MeshBasicMaterial({ color: spec.hair });
+    for (const side of [-1, 1]) {
+      const ex = side * 0.04;
+      const sclera = new THREE.Mesh(new THREE.SphereGeometry(0.016, 10, 10), scleraMat);
+      sclera.scale.set(1.2, 0.85, 0.65);
+      sclera.position.set(ex, 1.644, 0.116);
+      bodyPivot.add(sclera);
+
+      const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.01, 10, 10), pupilMat);
+      pupil.position.set(ex, 1.644, 0.123);
+      bodyPivot.add(pupil);
+
+      const brow = new THREE.Mesh(new THREE.CapsuleGeometry(0.005, 0.026, 4, 6), browMat);
+      brow.rotation.z = Math.PI / 2 + side * 0.08;
+      brow.position.set(ex, 1.672, 0.118);
+      bodyPivot.add(brow);
+    }
+
+    if (spec.accessory === 'glasses') {
+      const frame = new THREE.Mesh(
+        new THREE.BoxGeometry(0.165, 0.04, 0.012),
+        new THREE.MeshBasicMaterial({ color: 0x1e293b, wireframe: true }),
+      );
+      frame.position.set(0, 1.645, 0.129);
+      bodyPivot.add(frame);
+    } else if (spec.accessory === 'headband') {
+      const band = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.122, 0.122, 0.042, 20),
+        new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.45 }),
+      );
+      band.position.set(0, 1.705, 0.008);
+      bodyPivot.add(band);
+    } else if (spec.accessory === 'beard') {
+      const beard = new THREE.Mesh(
+        new THREE.SphereGeometry(0.072, 14, 12),
+        new THREE.MeshStandardMaterial({ color: 0x26211e, roughness: 0.82 }),
+      );
+      beard.scale.set(1.05, 0.8, 0.72);
+      beard.position.set(0, 1.568, 0.076);
+      bodyPivot.add(beard);
+    }
+  }
+
+  return { root, bodyPivot, podiumGroup };
+}
+
+function createArmoryStageRig(
+  weaponId: string,
+  skin: ArmorySkinVariant,
+): { root: THREE.Group; weaponPivot: THREE.Group } {
+  const root = new THREE.Group();
+  const accentHex = new THREE.Color(skin.accentColor).getHex();
+
+  // Metallic dark titanium pedestal disc matching Armory showroom podium
+  const pedestalBase = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.02, 1.16, 0.075, 48),
+    new THREE.MeshStandardMaterial({
+      color: 0x171824,
+      metalness: 0.85,
+      roughness: 0.28,
+    }),
+  );
+  pedestalBase.position.y = 0.025;
+  pedestalBase.receiveShadow = true;
+  root.add(pedestalBase);
+
+  // Glowing outer fiery / skin-tinted circular neon rim
+  const outerTorus = new THREE.Mesh(
+    new THREE.TorusGeometry(1.06, 0.04, 14, 56),
+    new THREE.MeshStandardMaterial({
+      color: accentHex,
+      emissive: accentHex,
+      emissiveIntensity: 2.5,
+      roughness: 0.18,
+      metalness: 0.35,
+    }),
+  );
+  outerTorus.rotation.x = Math.PI / 2;
+  outerTorus.position.y = 0.05;
+  root.add(outerTorus);
+
+  const innerRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.68, 0.77, 56),
+    new THREE.MeshBasicMaterial({
+      color: accentHex,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.9,
+    }),
+  );
+  innerRing.rotation.x = -Math.PI / 2;
+  innerRing.position.y = 0.068;
+  root.add(innerRing);
+
+  const padDisc = new THREE.Mesh(
+    new THREE.CircleGeometry(1.22, 48),
+    new THREE.MeshBasicMaterial({
+      color: accentHex,
+      transparent: true,
+      opacity: 0.24,
+      depthWrite: false,
+    }),
+  );
+  padDisc.rotation.x = -Math.PI / 2;
+  padDisc.position.y = 0.015;
+  root.add(padDisc);
+
+  const weaponPivot = new THREE.Group();
+  weaponPivot.position.set(0, 1.06, 0);
+  weaponPivot.add(createArmoryWeapon3DGroup(weaponId, skin));
+  root.add(weaponPivot);
+
+  return { root, weaponPivot };
+}
+
+function disposeMaterialSafe(mat: THREE.Material) {
+  const maybeTextured = mat as THREE.Material & { map?: THREE.Texture | null };
+  maybeTextured.map?.dispose();
+  mat.dispose();
+}
+
+function disposeThreeObject(obj: THREE.Object3D) {
+  obj.traverse((child) => {
+    if (child instanceof THREE.Mesh || child instanceof THREE.Points) {
+      child.geometry.dispose();
+      if (Array.isArray(child.material)) {
+        child.material.forEach(disposeMaterialSafe);
+      } else {
+        disposeMaterialSafe(child.material);
+      }
+    }
+  });
+}
+
 const LobbyCanvasViewport = memo(function LobbyCanvasViewport({
   resetSignal,
+  displayCharacterId,
+  heldWeapon,
+  isCharacterSelectOpen,
+  characterYawRef,
+  syncCharacterYawRef,
+  isWeaponStageOpen,
+  displayWeaponId,
+  displayWeaponSkin,
+  weaponYawRef,
+  syncWeaponYawRef,
+  isProfileStageOpen,
+  profileYawRef,
+  profileDogYawRef,
+  syncProfileYawRef,
+  resolveProfileDragTargetRef,
 }: {
   resetSignal: number;
+  displayCharacterId: string;
+  heldWeapon: { id: string; skin: ArmorySkinVariant } | null;
+  isCharacterSelectOpen: boolean;
+  characterYawRef: MutableRefObject<number>;
+  syncCharacterYawRef: MutableRefObject<(() => void) | null>;
+  isWeaponStageOpen: boolean;
+  displayWeaponId: string;
+  displayWeaponSkin: ArmorySkinVariant;
+  weaponYawRef: MutableRefObject<number>;
+  syncWeaponYawRef: MutableRefObject<(() => void) | null>;
+  isProfileStageOpen: boolean;
+  profileYawRef: MutableRefObject<number>;
+  profileDogYawRef: MutableRefObject<number>;
+  syncProfileYawRef: MutableRefObject<(() => void) | null>;
+  resolveProfileDragTargetRef: MutableRefObject<
+    ((clientX: number, clientY: number) => 'character' | 'dog') | null
+  >;
 }) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const resetCallbackRef = useRef<(() => void) | null>(null);
+  const syncCharacterRef = useRef<
+    ((characterId: string, weapon: { id: string; skin: ArmorySkinVariant } | null) => void) | null
+  >(null);
+  const syncWeaponRef = useRef<
+    ((weaponId: string, skin: ArmorySkinVariant) => void) | null
+  >(null);
+  const isCharStageRef = useRef<boolean>(isCharacterSelectOpen);
+  const isWeaponStageRef = useRef<boolean>(isWeaponStageOpen);
+  const isProfileStageRef = useRef<boolean>(isProfileStageOpen);
+  const heldWeaponRef = useRef<{ id: string; skin: ArmorySkinVariant } | null>(
+    heldWeapon,
+  );
+  const transitionReturnRef = useRef<boolean>(false);
   const [contextLost, setContextLost] = useState(false);
   const [webglFallback, setWebglFallback] = useState(false);
+
+  useEffect(() => {
+    const prev = isCharStageRef.current;
+    isCharStageRef.current = isCharacterSelectOpen;
+    if (
+      prev &&
+      !isCharacterSelectOpen &&
+      !isWeaponStageRef.current &&
+      !isProfileStageRef.current
+    ) {
+      transitionReturnRef.current = true;
+    }
+    syncCharacterYawRef.current?.();
+  }, [isCharacterSelectOpen, syncCharacterYawRef]);
+
+  useEffect(() => {
+    const prev = isWeaponStageRef.current;
+    isWeaponStageRef.current = isWeaponStageOpen;
+    if (
+      prev &&
+      !isWeaponStageOpen &&
+      !isCharStageRef.current &&
+      !isProfileStageRef.current
+    ) {
+      transitionReturnRef.current = true;
+    }
+    syncWeaponYawRef.current?.();
+  }, [isWeaponStageOpen, syncWeaponYawRef]);
+
+  useEffect(() => {
+    const prev = isProfileStageRef.current;
+    isProfileStageRef.current = isProfileStageOpen;
+    if (
+      prev &&
+      !isProfileStageOpen &&
+      !isCharStageRef.current &&
+      !isWeaponStageRef.current
+    ) {
+      transitionReturnRef.current = true;
+    }
+    syncProfileYawRef.current?.();
+  }, [isProfileStageOpen, syncProfileYawRef]);
 
   useEffect(() => {
     if (resetSignal > 0) {
       resetCallbackRef.current?.();
     }
   }, [resetSignal]);
+
+  useEffect(() => {
+    heldWeaponRef.current = heldWeapon;
+    syncCharacterRef.current?.(displayCharacterId, heldWeapon);
+  }, [displayCharacterId, heldWeapon]);
+
+  useEffect(() => {
+    syncWeaponRef.current?.(displayWeaponId, displayWeaponSkin);
+  }, [displayWeaponId, displayWeaponSkin]);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -2085,9 +3250,17 @@ const LobbyCanvasViewport = memo(function LobbyCanvasViewport({
     canvas.addEventListener('webglcontextlost', onContextLost);
     canvas.addEventListener('webglcontextrestored', onContextRestored);
 
+    const lobbyBgColor = new THREE.Color(LOBBY_PALETTE.skyHorizon);
+    const armoryBgColor = new THREE.Color(0x0b0512);
+    const profileBgColor = new THREE.Color(0x0b030b);
+    const lobbyFogColor = new THREE.Color(LOBBY_PALETTE.fogColor);
+    const armoryFogColor = new THREE.Color(0x16091e);
+    const profileFogColor = new THREE.Color(0x1b0410);
+
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(LOBBY_PALETTE.skyHorizon);
-    scene.fog = new THREE.FogExp2(LOBBY_PALETTE.fogColor, 0.008);
+    const fog = new THREE.FogExp2(LOBBY_PALETTE.fogColor, 0.008);
+    scene.background = lobbyBgColor;
+    scene.fog = fog;
 
     let envTexture: THREE.Texture | null = null;
     try {
@@ -2136,6 +3309,9 @@ const LobbyCanvasViewport = memo(function LobbyCanvasViewport({
     controls.maxAzimuthAngle = LOBBY_CAMERA_DEFAULTS.maxAzimuthAngle;
     controls.update();
 
+    const lobbyLightsGroup = new THREE.Group();
+    scene.add(lobbyLightsGroup);
+
     const windowSun = new THREE.DirectionalLight(0xfff4dc, 2.35);
     windowSun.position.set(-8, 10, 6);
     windowSun.castShadow = !isSoftwareGl;
@@ -2148,34 +3324,34 @@ const LobbyCanvasViewport = memo(function LobbyCanvasViewport({
     windowSun.shadow.camera.far = 35;
     windowSun.shadow.bias = -0.0005;
     windowSun.shadow.normalBias = 0.02;
-    scene.add(windowSun);
+    lobbyLightsGroup.add(windowSun);
 
     const hemiFill = new THREE.HemisphereLight(0xaad6ff, 0x1a212d, 0.95);
-    scene.add(hemiFill);
+    lobbyLightsGroup.add(hemiFill);
 
     const frontBounce = new THREE.DirectionalLight(0xdceeff, 0.65);
     frontBounce.position.set(2, 3.2, 10);
-    scene.add(frontBounce);
+    lobbyLightsGroup.add(frontBounce);
 
     const bayLedLight1 = new THREE.PointLight(0x9ee2ff, 18, 16, 1.5);
     bayLedLight1.position.set(4.0, 4.0, 0.5);
-    scene.add(bayLedLight1);
+    lobbyLightsGroup.add(bayLedLight1);
 
     const bayLedLight2 = new THREE.PointLight(0x9ee2ff, 16, 15, 1.5);
     bayLedLight2.position.set(-4.0, 4.0, 0.5);
-    scene.add(bayLedLight2);
+    lobbyLightsGroup.add(bayLedLight2);
 
     const baySpotLeft = new THREE.SpotLight(0xfff7e8, 22, 16, Math.PI * 0.34, 0.55, 1.4);
     baySpotLeft.position.set(-2.8, 4.35, 2.2);
     baySpotLeft.target.position.set(-2.8, 0, 0.5);
-    scene.add(baySpotLeft);
-    scene.add(baySpotLeft.target);
+    lobbyLightsGroup.add(baySpotLeft);
+    lobbyLightsGroup.add(baySpotLeft.target);
 
     const baySpotRight = new THREE.SpotLight(0xdbeafe, 24, 16, Math.PI * 0.34, 0.55, 1.4);
     baySpotRight.position.set(3.4, 4.35, 2.2);
     baySpotRight.target.position.set(3.4, 0, 0.5);
-    scene.add(baySpotRight);
-    scene.add(baySpotRight.target);
+    lobbyLightsGroup.add(baySpotRight);
+    lobbyLightsGroup.add(baySpotRight.target);
 
     if (!isSoftwareGl) {
       try {
@@ -2183,7 +3359,7 @@ const LobbyCanvasViewport = memo(function LobbyCanvasViewport({
         const ceilingSoftbox = new THREE.RectAreaLight(0xcbeeff, 3.4, 10.5, 2.4);
         ceilingSoftbox.position.set(0.0, 4.35, 0.4);
         ceilingSoftbox.lookAt(0.0, 0, 1.2);
-        scene.add(ceilingSoftbox);
+        lobbyLightsGroup.add(ceilingSoftbox);
       } catch {
         // Optional softbox skipped on restricted GPU drivers
       }
@@ -2198,6 +3374,235 @@ const LobbyCanvasViewport = memo(function LobbyCanvasViewport({
 
     const garage = buildGarageEnvironment(maxAnisotropy);
     scene.add(garage.group);
+
+    const armoryArena = createArmoryArenaEnvironment(maxAnisotropy);
+    armoryArena.group.position.set(0.15, 0, 3.15);
+    armoryArena.group.visible = isWeaponStageRef.current;
+    scene.add(armoryArena.group);
+
+    armoryArena.lightsGroup.position.set(0.15, 0, 3.15);
+    armoryArena.lightsGroup.visible = isWeaponStageRef.current;
+    scene.add(armoryArena.lightsGroup);
+
+    const profileArena = createProfileArenaEnvironment(maxAnisotropy);
+    profileArena.group.position.set(0.15, 0, 3.15);
+    profileArena.group.visible = isProfileStageRef.current;
+    scene.add(profileArena.group);
+
+    profileArena.lightsGroup.position.set(0.15, 0, 3.15);
+    profileArena.lightsGroup.visible = isProfileStageRef.current;
+    scene.add(profileArena.lightsGroup);
+
+    const profileDogMount = new THREE.Group();
+    profileDogMount.position.set(0.66, 0, 3.16);
+    profileDogMount.rotation.y = profileDogYawRef.current;
+    profileDogMount.scale.setScalar(1.12);
+    profileDogMount.add(createProfileCyberDog3DGroup());
+    const profileDogHitProxy = new THREE.Mesh(
+      new THREE.BoxGeometry(0.56, 0.68, 0.68),
+      new THREE.MeshBasicMaterial({
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+      }),
+    );
+    profileDogHitProxy.position.set(0, 0.34, 0);
+    profileDogMount.add(profileDogHitProxy);
+    profileDogMount.visible = isProfileStageRef.current;
+    scene.add(profileDogMount);
+
+    const profileRaycaster = new THREE.Raycaster();
+    resolveProfileDragTargetRef.current = (clientX: number, clientY: number) => {
+      const rect = container.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return 'character';
+      const ndc = new THREE.Vector2(
+        ((clientX - rect.left) / rect.width) * 2 - 1,
+        -((clientY - rect.top) / rect.height) * 2 + 1,
+      );
+      profileRaycaster.setFromCamera(ndc, camera);
+      const charHits = profileRaycaster.intersectObject(characterMount, true);
+      const dogHits = profileRaycaster.intersectObject(profileDogMount, true);
+      if (charHits.length > 0 && dogHits.length === 0) return 'character';
+      if (dogHits.length > 0 && charHits.length === 0) return 'dog';
+      if (charHits.length > 0 && dogHits.length > 0) {
+        const directDogHit = dogHits.find(
+          (h) => h.object !== profileDogHitProxy,
+        );
+        if (directDogHit && directDogHit.distance < charHits[0].distance) {
+          return 'dog';
+        }
+        return 'character';
+      }
+      const dogScreenPos = profileDogMount.position
+        .clone()
+        .add(new THREE.Vector3(0, 0.32, 0))
+        .project(camera);
+      const charScreenPos = characterMount.position
+        .clone()
+        .add(new THREE.Vector3(0, 0.9, 0))
+        .project(camera);
+      const dogDistSq =
+        (ndc.x - dogScreenPos.x) ** 2 + (ndc.y - dogScreenPos.y) ** 2;
+      const charDistSq =
+        (ndc.x - charScreenPos.x) ** 2 + (ndc.y - charScreenPos.y) ** 2;
+      if (dogDistSq < charDistSq && ndc.y < 0.08) return 'dog';
+      return 'character';
+    };
+
+    // Equipped 3D Lobby Character standing on glowing cyan ring in center bay
+    const characterMount = new THREE.Group();
+    characterMount.position.set(0.15, 0, 3.15);
+    characterMount.rotation.y = -0.06;
+    characterMount.scale.setScalar(1.18);
+    scene.add(characterMount);
+
+    let activeCharRig = createLobbyCharacterGroup(
+      displayCharacterId,
+      heldWeaponRef.current,
+    );
+    characterMount.add(activeCharRig.root);
+
+    const syncLobbyCharacter = (
+      nextId: string,
+      nextHeld: { id: string; skin: ArmorySkinVariant } | null,
+    ) => {
+      characterMount.remove(activeCharRig.root);
+      disposeThreeObject(activeCharRig.root);
+      activeCharRig = createLobbyCharacterGroup(nextId, nextHeld);
+      activeCharRig.bodyPivot.rotation.y = isCharStageRef.current
+        ? characterYawRef.current
+        : isProfileStageRef.current
+          ? profileYawRef.current
+          : 0;
+      activeCharRig.podiumGroup.visible = !isProfileStageRef.current;
+      characterMount.add(activeCharRig.root);
+      try {
+        renderer?.render(scene, camera);
+      } catch {
+        // Ignore transient render error
+      }
+    };
+    syncCharacterRef.current = syncLobbyCharacter;
+
+    const charStagePos = { x: 0.15, y: 1.32, z: 6.75 };
+    const charStageTarget = { x: -0.44, y: 1.08, z: 3.15 };
+
+    const weaponStagePos = { x: 0.15, y: 1.18, z: 6.05 };
+    const weaponStageTarget = { x: -0.5, y: 0.98, z: 3.15 };
+
+    const profileStagePos = { x: 0.32, y: 1.3, z: 6.6 };
+    const profileStageTarget = { x: 0.56, y: 1.04, z: 3.15 };
+
+    const weaponMount = new THREE.Group();
+    weaponMount.position.set(0.15, 0, 3.15);
+    weaponMount.scale.setScalar(1.05);
+    weaponMount.visible = isWeaponStageRef.current;
+    scene.add(weaponMount);
+
+    let activeWeaponRig = createArmoryStageRig(displayWeaponId, displayWeaponSkin);
+    weaponMount.add(activeWeaponRig.root);
+
+    const applyStageVisibility = (inWeapon: boolean, inProfile: boolean) => {
+      const inCustomArena = inWeapon || inProfile;
+      characterMount.visible = !inWeapon;
+      characterMount.position.x = inProfile ? -0.06 : 0.15;
+      activeCharRig.podiumGroup.visible = !inProfile;
+      weaponMount.visible = inWeapon;
+      garage.group.visible = !inCustomArena;
+      lobbyLightsGroup.visible = !inCustomArena;
+      armoryArena.group.visible = inWeapon;
+      armoryArena.lightsGroup.visible = inWeapon;
+      profileArena.group.visible = inProfile;
+      profileArena.lightsGroup.visible = inProfile;
+      profileDogMount.visible = inProfile;
+      if (inWeapon) {
+        scene.background = armoryBgColor;
+        fog.color.copy(armoryFogColor);
+        fog.density = 0.018;
+      } else if (inProfile) {
+        scene.background = profileBgColor;
+        fog.color.copy(profileFogColor);
+        fog.density = 0.015;
+      } else {
+        scene.background = lobbyBgColor;
+        fog.color.copy(lobbyFogColor);
+        fog.density = 0.008;
+      }
+    };
+
+    const syncLobbyWeapon = (nextWeaponId: string, nextSkin: ArmorySkinVariant) => {
+      weaponMount.remove(activeWeaponRig.root);
+      disposeThreeObject(activeWeaponRig.root);
+      activeWeaponRig = createArmoryStageRig(nextWeaponId, nextSkin);
+      activeWeaponRig.weaponPivot.rotation.y = weaponYawRef.current;
+      weaponMount.add(activeWeaponRig.root);
+      try {
+        renderer?.render(scene, camera);
+      } catch {
+        // Ignore transient render error
+      }
+    };
+    syncWeaponRef.current = syncLobbyWeapon;
+
+    syncCharacterYawRef.current = () => {
+      applyStageVisibility(isWeaponStageRef.current, isProfileStageRef.current);
+      if (isCharStageRef.current) {
+        activeCharRig.bodyPivot.rotation.y = characterYawRef.current;
+        if (isSoftwareGl) {
+          camera.position.set(charStagePos.x, charStagePos.y, charStagePos.z);
+          controls.target.set(charStageTarget.x, charStageTarget.y, charStageTarget.z);
+          controls.update();
+        }
+      }
+      try {
+        renderer?.render(scene, camera);
+      } catch {
+        // Ignore transient render error
+      }
+    };
+
+    syncWeaponYawRef.current = () => {
+      applyStageVisibility(isWeaponStageRef.current, isProfileStageRef.current);
+      if (isWeaponStageRef.current) {
+        activeWeaponRig.weaponPivot.rotation.y = weaponYawRef.current;
+        if (isSoftwareGl) {
+          camera.position.set(weaponStagePos.x, weaponStagePos.y, weaponStagePos.z);
+          controls.target.set(
+            weaponStageTarget.x,
+            weaponStageTarget.y,
+            weaponStageTarget.z,
+          );
+          controls.update();
+        }
+      }
+      try {
+        renderer?.render(scene, camera);
+      } catch {
+        // Ignore transient render error
+      }
+    };
+
+    syncProfileYawRef.current = () => {
+      applyStageVisibility(isWeaponStageRef.current, isProfileStageRef.current);
+      if (isProfileStageRef.current) {
+        activeCharRig.bodyPivot.rotation.y = profileYawRef.current;
+        profileDogMount.rotation.y = profileDogYawRef.current;
+        if (isSoftwareGl) {
+          camera.position.set(profileStagePos.x, profileStagePos.y, profileStagePos.z);
+          controls.target.set(
+            profileStageTarget.x,
+            profileStageTarget.y,
+            profileStageTarget.z,
+          );
+          controls.update();
+        }
+      }
+      try {
+        renderer?.render(scene, camera);
+      } catch {
+        // Ignore transient render error
+      }
+    };
 
     if (!isSoftwareGl) {
       try {
@@ -2292,7 +3697,34 @@ const LobbyCanvasViewport = memo(function LobbyCanvasViewport({
     }
 
     function updateScene(dt: number, elapsed: number) {
-      if (resettingCamera) {
+      const inCharStage = isCharStageRef.current;
+      const inWeaponStage = isWeaponStageRef.current;
+      const inProfileStage = isProfileStageRef.current;
+      controls.enabled = !inCharStage && !inWeaponStage && !inProfileStage;
+      applyStageVisibility(inWeaponStage, inProfileStage);
+
+      if (inWeaponStage) {
+        camera.position.x = dampValue(camera.position.x, weaponStagePos.x, 9, dt);
+        camera.position.y = dampValue(camera.position.y, weaponStagePos.y, 9, dt);
+        camera.position.z = dampValue(camera.position.z, weaponStagePos.z, 9, dt);
+        controls.target.x = dampValue(controls.target.x, weaponStageTarget.x, 9, dt);
+        controls.target.y = dampValue(controls.target.y, weaponStageTarget.y, 9, dt);
+        controls.target.z = dampValue(controls.target.z, weaponStageTarget.z, 9, dt);
+      } else if (inProfileStage) {
+        camera.position.x = dampValue(camera.position.x, profileStagePos.x, 8, dt);
+        camera.position.y = dampValue(camera.position.y, profileStagePos.y, 8, dt);
+        camera.position.z = dampValue(camera.position.z, profileStagePos.z, 8, dt);
+        controls.target.x = dampValue(controls.target.x, profileStageTarget.x, 8, dt);
+        controls.target.y = dampValue(controls.target.y, profileStageTarget.y, 8, dt);
+        controls.target.z = dampValue(controls.target.z, profileStageTarget.z, 8, dt);
+      } else if (inCharStage) {
+        camera.position.x = dampValue(camera.position.x, charStagePos.x, 8, dt);
+        camera.position.y = dampValue(camera.position.y, charStagePos.y, 8, dt);
+        camera.position.z = dampValue(camera.position.z, charStagePos.z, 8, dt);
+        controls.target.x = dampValue(controls.target.x, charStageTarget.x, 8, dt);
+        controls.target.y = dampValue(controls.target.y, charStageTarget.y, 8, dt);
+        controls.target.z = dampValue(controls.target.z, charStageTarget.z, 8, dt);
+      } else if (resettingCamera || transitionReturnRef.current) {
         camera.position.x = dampValue(camera.position.x, basePos.x, 7, dt);
         camera.position.y = dampValue(camera.position.y, basePos.y, 7, dt);
         camera.position.z = dampValue(camera.position.z, basePos.z, 7, dt);
@@ -2308,6 +3740,7 @@ const LobbyCanvasViewport = memo(function LobbyCanvasViewport({
           camera.position.set(basePos.x, basePos.y, basePos.z);
           controls.target.set(baseTarget.x, baseTarget.y, baseTarget.z);
           resettingCamera = false;
+          transitionReturnRef.current = false;
         }
       }
 
@@ -2316,12 +3749,36 @@ const LobbyCanvasViewport = memo(function LobbyCanvasViewport({
       const clampedPos = clampCameraInsideLobby(camera.position);
       camera.position.set(clampedPos.x, clampedPos.y, clampedPos.z);
 
-      const arr = dustAttr.array as Float32Array;
-      for (let i = 0; i < dustAttr.count; i++) {
-        const yIdx = i * 3 + 1;
-        arr[yIdx] = dustBaseY[yIdx] + Math.sin(elapsed * 0.7 + i * 0.9) * 0.14;
+      activeCharRig.bodyPivot.position.y = Math.sin(elapsed * 2.1) * 0.014;
+      if (inCharStage) {
+        activeCharRig.bodyPivot.rotation.y = characterYawRef.current;
+      } else if (inProfileStage) {
+        activeCharRig.bodyPivot.rotation.y = profileYawRef.current;
+      } else {
+        activeCharRig.bodyPivot.rotation.y = dampValue(
+          activeCharRig.bodyPivot.rotation.y,
+          Math.sin(elapsed * 0.85) * 0.04,
+          10,
+          dt,
+        );
       }
-      dustAttr.needsUpdate = true;
+
+      if (inWeaponStage) {
+        activeWeaponRig.weaponPivot.position.y = 1.06 + Math.sin(elapsed * 2.0) * 0.022;
+        activeWeaponRig.weaponPivot.rotation.y = weaponYawRef.current;
+        armoryArena.update(elapsed);
+      } else if (inProfileStage) {
+        profileDogMount.position.y = Math.sin(elapsed * 2.3 + 0.5) * 0.012;
+        profileDogMount.rotation.y = profileDogYawRef.current;
+        profileArena.update(elapsed);
+      } else {
+        const arr = dustAttr.array as Float32Array;
+        for (let i = 0; i < dustAttr.count; i++) {
+          const yIdx = i * 3 + 1;
+          arr[yIdx] = dustBaseY[yIdx] + Math.sin(elapsed * 0.7 + i * 0.9) * 0.14;
+        }
+        dustAttr.needsUpdate = true;
+      }
     }
 
     try {
@@ -2371,19 +3828,16 @@ const LobbyCanvasViewport = memo(function LobbyCanvasViewport({
       canvas.removeEventListener('webglcontextlost', onContextLost);
       canvas.removeEventListener('webglcontextrestored', onContextRestored);
       resetCallbackRef.current = null;
+      syncCharacterRef.current = null;
+      syncCharacterYawRef.current = null;
+      syncWeaponRef.current = null;
+      syncWeaponYawRef.current = null;
+      syncProfileYawRef.current = null;
+      resolveProfileDragTargetRef.current = null;
 
       envTexture?.dispose();
       garage.backdropTexture.dispose();
-      scene.traverse((obj) => {
-        if (obj instanceof THREE.Mesh || obj instanceof THREE.Points) {
-          obj.geometry.dispose();
-          if (Array.isArray(obj.material)) {
-            obj.material.forEach((m) => m.dispose());
-          } else {
-            obj.material.dispose();
-          }
-        }
-      });
+      disposeThreeObject(scene);
       renderer?.dispose();
       if (canvas.parentElement === container) {
         container.removeChild(canvas);
@@ -2528,21 +3982,28 @@ function ArmoryCategoryIcon({
   className?: string;
 }) {
   switch (category) {
-    case 'RIFLE':
+    case 'M4A1':
       return (
         <svg viewBox="0 0 64 28" className={className} fill="currentColor" aria-hidden="true">
           <path d="M4 11h12l4-3h18l2 2h18v3H42l-2 2h-7l3 10h-6l-4-10h-5l-4 7h-5l3-7H4z" />
           <rect x="24" y="4" width="12" height="3" rx="1" />
         </svg>
       );
-    case 'SMG':
+    case 'AK-47':
+      return (
+        <svg viewBox="0 0 64 28" className={className} fill="currentColor" aria-hidden="true">
+          <path d="M3 16l13-5h17l4-2h11v2h13v2.5H48l-4 1.5h-9l4 10-5 1.5-5-11.5h-5l-3 7.5h-4.5l2.5-7.5-16 4z" />
+          <path d="M39 9l4 2v2h-5z" opacity="0.8" />
+        </svg>
+      );
+    case 'MP5':
       return (
         <svg viewBox="0 0 64 28" className={className} fill="currentColor" aria-hidden="true">
           <path d="M10 9h14l3-2h16v3h11v3H43v3h-6l-1 9h-5l1-9h-7l-4 8h-5l3-8H10z" />
           <rect x="28" y="4" width="10" height="2.5" rx="1" />
         </svg>
       );
-    case 'SHOTGUN':
+    case 'M10':
       return (
         <svg viewBox="0 0 64 28" className={className} fill="currentColor" aria-hidden="true">
           <path d="M3 16l11-4h43v3H37v2H22l-12 6-5-3z" />
@@ -2557,36 +4018,30 @@ function ArmoryCategoryIcon({
           <path d="M44 15.5l4 7M44 15.5l-3 7" stroke="currentColor" strokeWidth="2" />
         </svg>
       );
-    case 'PISTOL':
+    case 'DESERT EAGLE':
       return (
         <svg viewBox="0 0 64 28" className={className} fill="currentColor" aria-hidden="true">
           <path d="M14 7h34v6H29l-3 11h-8l3-11h-7z" />
           <path d="M29 13h7v4h-7z" opacity="0.65" />
         </svg>
       );
-    case 'MELEE':
+    case 'KATANA':
       return (
         <svg viewBox="0 0 64 28" className={className} fill="currentColor" aria-hidden="true">
-          <path d="M10 21l7-5 29-11 8 1-30 14-7 4-7-3z" />
-          <rect x="17" y="12" width="3" height="9" transform="rotate(-28 18 16)" />
+          {/* Curved sweeping Katana silhouette + octagonal Tsuba guard + Tsuka handle */}
+          <path d="M21 15Q41 12 60 3L55 8Q40 16 22 18z" />
+          <rect x="19" y="10" width="3" height="11" rx="1" transform="rotate(-14 20 15)" />
+          <path d="M4 21l15-5 1.5 3.5-15 5z" />
         </svg>
       );
     case 'GRENADE':
+    default:
       return (
         <svg viewBox="0 0 64 28" className={className} fill="currentColor" aria-hidden="true">
           <rect x="27" y="3" width="10" height="4" rx="1" />
           <path d="M37 4l6 3-2 4-4-2z" />
           <ellipse cx="32" cy="17" rx="9" ry="9.5" />
           <path d="M24 14h16M24 20h16M32 8v18" stroke="#0b0f19" strokeWidth="1.5" />
-        </svg>
-      );
-    case 'OTHERS':
-    default:
-      return (
-        <svg viewBox="0 0 64 28" className={className} fill="currentColor" aria-hidden="true">
-          <rect x="16" y="8" width="32" height="16" rx="2.5" />
-          <path d="M25 8V5h14v3" fill="none" stroke="currentColor" strokeWidth="2.5" />
-          <path d="M29 16h6M32 13v6" stroke="#0b0f19" strokeWidth="2.4" strokeLinecap="round" />
         </svg>
       );
   }
@@ -2603,144 +4058,184 @@ function ArmoryWeaponArtwork({
 }) {
   const accent = skin.accentColor;
   const glow = skin.glowRgba;
-
-  if (weaponId === 'm4a1' && !compact) {
-    return (
-      <div
-        className="relative h-full w-full max-w-[680px] max-h-[380px] rounded-[8px] overflow-hidden"
-        style={{
-          ...computeCropBackgroundStyle(
-            ARMORY_IMAGE_URL,
-            { x: 0.305, y: 0.242, w: 0.445, h: 0.495 },
-            skin.cssFilter,
-          ),
-          WebkitMaskImage:
-            'radial-gradient(ellipse 80% 78% at 50% 50%, #000 50%, transparent 95%)',
-          maskImage:
-            'radial-gradient(ellipse 80% 78% at 50% 50%, #000 50%, transparent 95%)',
-        }}
-      />
-    );
-  }
+  const uid = `${weaponId}-${skin.id}-${compact ? 'sm' : 'lg'}`;
 
   return (
     <div
       className={`relative flex items-center justify-center ${
-        compact ? 'h-full w-full p-2' : 'h-full w-full max-w-[620px] max-h-[340px] p-6'
+        compact ? 'h-full w-full p-1.5' : 'h-full w-full max-w-[660px] max-h-[360px] p-4 sm:p-6'
       }`}
     >
-      {!compact && (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-10 bottom-5 h-12 rounded-full border-2 blur-[1px]"
-          style={{
-            borderColor: accent,
-            background: `radial-gradient(ellipse at center, ${glow} 0%, transparent 72%)`,
-            boxShadow: `0 0 38px ${glow}`,
-          }}
-        />
-      )}
       <svg
-        viewBox="0 0 420 170"
+        viewBox="0 0 460 190"
         className="relative z-10 h-full w-full"
         style={{
-          filter: `drop-shadow(0 0 ${compact ? '6px' : '16px'} ${glow})`,
+          filter: `drop-shadow(0 ${compact ? '3px 6px' : '10px 22px'} ${glow})`,
         }}
         aria-hidden="true"
       >
         <defs>
-          <linearGradient id={`wp-body-${weaponId}-${skin.id}`} x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#334155" />
-            <stop offset="45%" stopColor="#1e293b" />
+          <linearGradient id={`wp-body-${uid}`} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#475569" />
+            <stop offset="40%" stopColor="#1e293b" />
             <stop offset="100%" stopColor="#090d16" />
           </linearGradient>
-          <linearGradient id={`wp-metal-${weaponId}-${skin.id}`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#94a3b8" stopOpacity="0.65" />
-            <stop offset="50%" stopColor="#1e293b" />
-            <stop offset="100%" stopColor={accent} stopOpacity="0.55" />
+          <linearGradient id={`wp-steel-${uid}`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#e2e8f0" stopOpacity="0.85" />
+            <stop offset="35%" stopColor="#64748b" />
+            <stop offset="70%" stopColor="#1e293b" />
+            <stop offset="100%" stopColor="#0f172a" />
           </linearGradient>
-          <linearGradient id={`wp-neon-${weaponId}-${skin.id}`} x1="0" y1="0" x2="1" y2="0">
+          <linearGradient id={`wp-skin-${uid}`} x1="0" y1="0" x2="1" y2="0.4">
             <stop offset="0%" stopColor={accent} />
-            <stop offset="50%" stopColor="#fef08a" />
+            <stop offset="52%" stopColor="#fef08a" />
             <stop offset="100%" stopColor={accent} />
+          </linearGradient>
+          <linearGradient id={`wp-wood-${uid}`} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#b45309" />
+            <stop offset="55%" stopColor="#7c2d12" />
+            <stop offset="100%" stopColor="#451a03" />
           </linearGradient>
         </defs>
 
         {weaponId === 'ak47' && (
           <g>
-            <path d="M22 108l64-24 22-14h156l14 10h108v12H278l-14 14h-46l18 44-24 6-24-44-42 2-20 34-22-4 14-30-78 14z" fill={`url(#wp-body-${weaponId}-${skin.id})`} stroke={accent} strokeWidth="2.5" />
-            <path d="M110 72h152l12 8H110z" fill={`url(#wp-neon-${weaponId}-${skin.id})`} opacity="0.92" />
-            <path d="M214 96c8 22 18 40 34 54l-22 6c-16-16-24-34-30-56z" fill={`url(#wp-metal-${weaponId}-${skin.id})`} stroke={accent} strokeWidth="1.8" />
-            <rect x="278" y="80" width="96" height="8" rx="2" fill={`url(#wp-metal-${weaponId}-${skin.id})`} />
-            <rect x="378" y="76" width="22" height="16" rx="2" fill={accent} />
+            {/* Classic Sloped Walnut AK-47 Buttstock */}
+            <path d="M22 126l74-26v-16l-70 12z" fill={`url(#wp-wood-${uid})`} stroke="#d97706" strokeWidth="1.8" />
+            <rect x="20" y="96" width="7" height="32" rx="1.5" fill="#0f172a" />
+            {/* Stamped Steel Receiver + Ribbed Dust Cover */}
+            <path d="M96 76h142v32H96z" fill={`url(#wp-body-${uid})`} stroke={accent} strokeWidth="2" />
+            <path d="M102 68h118l8 8H96z" fill={`url(#wp-steel-${uid})`} />
+            <circle cx="192" cy="88" r="4" fill="#e2e8f0" />
+            {/* Checkered Grip + Curved 30-rd Banana Magazine */}
+            <path d="M108 108h24l-14 38h-22z" fill="#7c2d12" stroke="#1f2937" strokeWidth="1.6" />
+            <path d="M174 108h26c4 22 14 44 26 56l-24 10c-14-16-24-40-28-66z" fill={`url(#wp-steel-${uid})`} stroke={accent} strokeWidth="1.8" />
+            {/* Laminated Walnut Handguards */}
+            <rect x="238" y="76" width="84" height="24" rx="4" fill={`url(#wp-wood-${uid})`} stroke="#b45309" strokeWidth="1.6" />
+            {/* Gas Block + Barrel + Cleaning Rod + Slant Brake */}
+            <rect x="322" y="74" width="44" height="10" rx="2" fill="#1e293b" />
+            <rect x="322" y="86" width="106" height="9" rx="2" fill={`url(#wp-steel-${uid})`} />
+            <rect x="322" y="97" width="82" height="4" rx="1" fill="#94a3b8" />
+            <path d="M402 68h10v20h-10zM428 84l14 4-4 9-10-3z" fill="#0f172a" stroke={accent} strokeWidth="1.4" />
           </g>
         )}
 
         {weaponId === 'mp5' && (
           <g>
-            <path d="M54 78h56l16-14h132l12 10h86v16h-82l-10 12h-42l-6 46h-24l5-46h-42l-18 40h-22l12-40H54z" fill={`url(#wp-body-${weaponId}-${skin.id})`} stroke={accent} strokeWidth="2.5" />
-            <rect x="132" y="48" width="58" height="12" rx="3" fill={`url(#wp-metal-${weaponId}-${skin.id})`} stroke={accent} strokeWidth="1.5" />
-            <rect x="328" y="68" width="56" height="22" rx="4" fill="#0b1120" stroke={accent} strokeWidth="2.5" />
-            <path d="M132 76h128" stroke={`url(#wp-neon-${weaponId}-${skin.id})`} strokeWidth="5" strokeLinecap="round" />
-            <path d="M198 106h18l-4 32h-16z" fill={accent} opacity="0.6" />
+            {/* Collapsible Stock */}
+            <path d="M36 88h56v12H36z" fill={`url(#wp-steel-${uid})`} stroke={accent} strokeWidth="1.6" />
+            <rect x="30" y="78" width="12" height="36" rx="3" fill="#0f172a" stroke={accent} strokeWidth="2" />
+            {/* Upper & Lower Receiver */}
+            <path d="M90 72h168l10 10v28H90z" fill={`url(#wp-body-${uid})`} stroke={accent} strokeWidth="2.2" />
+            <rect x="96" y="76" width="154" height="10" rx="2" fill={`url(#wp-skin-${uid})`} opacity="0.92" />
+            {/* Holo Reflex Sight */}
+            <rect x="136" y="50" width="64" height="20" rx="3" fill="#0f172a" stroke={accent} strokeWidth="2.2" />
+            <rect x="148" y="54" width="38" height="10" rx="2" fill={accent} opacity="0.35" />
+            <circle cx="167" cy="59" r="3" fill="#fef08a" />
+            {/* Handguard + Tactical Grip */}
+            <path d="M262 76h66l8 12-8 14h-66z" fill={`url(#wp-steel-${uid})`} stroke={accent} strokeWidth="1.8" />
+            <rect x="272" y="82" width="46" height="5" rx="1.5" fill={accent} opacity="0.85" />
+            {/* Suppressor Barrel */}
+            <rect x="336" y="75" width="96" height="24" rx="5" fill="#0b1120" stroke={accent} strokeWidth="2.5" />
+            <path d="M352 75v24M372 75v24M392 75v24M412 75v24" stroke={accent} strokeWidth="1.5" opacity="0.55" />
+            {/* Curved MP5 Stick Mag + Grip */}
+            <path d="M120 110h24l-14 44h-22z" fill="#111827" stroke={accent} strokeWidth="1.8" />
+            <path d="M188 110h22l12 52-22 4z" fill={`url(#wp-steel-${uid})`} stroke={accent} strokeWidth="2" />
+            <path d="M196 126h14M199 142h14" stroke={accent} strokeWidth="2" />
           </g>
         )}
 
-        {weaponId === 'm1887' && (
+        {weaponId === 'm10' && (
           <g>
-            <path d="M24 118l66-26 30-16h254v14H152l-16 14-88 34z" fill={`url(#wp-body-${weaponId}-${skin.id})`} stroke={accent} strokeWidth="2.5" />
-            <rect x="160" y="90" width="128" height="16" rx="3" fill={`url(#wp-metal-${weaponId}-${skin.id})`} stroke={accent} strokeWidth="1.5" />
-            <path d="M126 78h244" stroke={`url(#wp-neon-${weaponId}-${skin.id})`} strokeWidth="4" />
-            <circle cx="150" cy="108" r="10" fill="#0f172a" stroke={accent} strokeWidth="3" />
+            {/* Tactical Shotgun Stock */}
+            <path d="M28 124l66-28 24-10 10 22-82 36z" fill={`url(#wp-body-${uid})`} stroke={accent} strokeWidth="2.2" />
+            {/* Heavy M10 Receiver */}
+            <path d="M116 80h98l12 10v26h-98l-12-8z" fill={`url(#wp-body-${uid})`} stroke={accent} strokeWidth="2.4" />
+            <path d="M126 86h78v13h-78z" fill={`url(#wp-skin-${uid})`} opacity="0.92" />
+            {/* Grip + Trigger */}
+            <path d="M118 116h24l-12 36h-22z" fill="#111827" stroke={accent} strokeWidth="1.8" />
+            {/* Long Barrel + Underbarrel Tube + Ribbed Pump */}
+            <rect x="218" y="80" width="212" height="11" rx="2" fill={`url(#wp-steel-${uid})`} stroke={accent} strokeWidth="1.6" />
+            <rect x="218" y="94" width="190" height="9" rx="2" fill={`url(#wp-body-${uid})`} stroke={accent} strokeWidth="1.4" />
+            <path d="M230 98h94v18h-94z" fill={`url(#wp-skin-${uid})`} stroke={accent} strokeWidth="1.8" />
+            <path d="M240 105h74" stroke="#fef08a" strokeWidth="2.4" />
+            <rect x="414" y="75" width="14" height="6" rx="1" fill="#fef08a" />
           </g>
         )}
 
-        {weaponId === 'awm' && (
+        {weaponId === 'sniper' && (
           <g>
-            <path d="M14 98l72-18 28-10h132v14h156v11H246l-18 14h-44l-8 42h-22l6-42h-44l-20 34H62l16-34-54 6z" fill={`url(#wp-body-${weaponId}-${skin.id})`} stroke={accent} strokeWidth="2.5" />
-            <path d="M134 42h94v18h-94z" fill={`url(#wp-metal-${weaponId}-${skin.id})`} stroke={accent} strokeWidth="2.5" />
-            <rect x="122" y="38" width="18" height="26" rx="3" fill={accent} />
-            <rect x="224" y="38" width="22" height="26" rx="3" fill={accent} />
-            <circle cx="242" cy="51" r="6" fill="#fef08a" opacity="0.85" />
-            <path d="M276 96l28 42M276 96l-18 42" stroke={accent} strokeWidth="4" strokeLinecap="round" />
-            <path d="M116 74h132" stroke={`url(#wp-neon-${weaponId}-${skin.id})`} strokeWidth="4" />
-            <rect x="260" y="84" width="134" height="5" rx="2" fill={`url(#wp-neon-${weaponId}-${skin.id})`} opacity="0.7" />
+            {/* Precision Sniper Stock & Adjustable Cheek Piece */}
+            <path d="M18 96l80-18h26v34l-32 4-16 26H52l12-26-46 6z" fill={`url(#wp-body-${uid})`} stroke={accent} strokeWidth="2.2" />
+            <path d="M48 76h46v12H48z" fill={`url(#wp-skin-${uid})`} />
+            <rect x="18" y="96" width="12" height="28" rx="2" fill="#090d16" stroke={accent} strokeWidth="1.5" />
+            {/* Fluted Receiver + Bolt */}
+            <path d="M124 76h128v34H124z" fill={`url(#wp-body-${uid})`} stroke={accent} strokeWidth="2.2" />
+            <rect x="134" y="82" width="108" height="8" rx="1.5" fill={`url(#wp-skin-${uid})`} />
+            <circle cx="196" cy="96" r="5" fill="#fef08a" />
+            <path d="M196 96l14 14" stroke="#e2e8f0" strokeWidth="3.5" strokeLinecap="round" />
+            {/* High-Power Sniper Scope */}
+            <rect x="136" y="42" width="102" height="22" rx="4" fill={`url(#wp-steel-${uid})`} stroke={accent} strokeWidth="2.2" />
+            <rect x="118" y="38" width="24" height="30" rx="3" fill="#0f172a" stroke={accent} strokeWidth="2.2" />
+            <rect x="234" y="36" width="28" height="34" rx="4" fill="#0f172a" stroke={accent} strokeWidth="2.4" />
+            <ellipse cx="258" cy="53" rx="4" ry="13" fill={accent} opacity="0.85" />
+            <rect x="156" y="64" width="10" height="12" fill={accent} />
+            <rect x="208" y="64" width="10" height="12" fill={accent} />
+            {/* Magazine & Grip */}
+            <path d="M136 110h22l-12 40h-20z" fill="#111827" stroke={accent} strokeWidth="1.8" />
+            <rect x="176" y="110" width="44" height="32" rx="3" fill={`url(#wp-steel-${uid})`} stroke={accent} strokeWidth="1.8" />
+            {/* Free-float Barrel + Bipod + Muzzle Brake */}
+            <rect x="252" y="84" width="164" height="9" rx="2" fill={`url(#wp-steel-${uid})`} stroke={accent} strokeWidth="1.4" />
+            <rect x="252" y="95" width="76" height="11" rx="2" fill={`url(#wp-skin-${uid})`} opacity="0.85" />
+            <path d="M306 106l28 46M306 106l-18 46" stroke={`url(#wp-steel-${uid})`} strokeWidth="5" strokeLinecap="round" />
+            <circle cx="334" cy="152" r="5" fill={accent} />
+            <circle cx="288" cy="152" r="5" fill={accent} />
+            <rect x="416" y="79" width="26" height="19" rx="2" fill={`url(#wp-skin-${uid})`} stroke="#0f172a" strokeWidth="1.5" />
           </g>
         )}
 
         {weaponId === 'deagle' && (
           <g>
-            <path d="M92 42h216l16 14v18H198l-28 74h-54l22-74H92z" fill={`url(#wp-body-${weaponId}-${skin.id})`} stroke={accent} strokeWidth="3" />
-            <path d="M102 48h204v12H102z" fill={`url(#wp-neon-${weaponId}-${skin.id})`} />
-            <path d="M188 74h48v24h-48z" fill="#0f172a" stroke={accent} strokeWidth="3" />
-            <path d="M132 104h26l-10 34h-26z" fill={`url(#wp-metal-${weaponId}-${skin.id})`} stroke={accent} strokeWidth="1.5" />
+            {/* Heavy Slide */}
+            <path d="M104 42h238l18 14v22H104z" fill={`url(#wp-steel-${uid})`} stroke={accent} strokeWidth="2.6" />
+            <path d="M114 48h218v12H114z" fill={`url(#wp-skin-${uid})`} opacity="0.92" />
+            <rect x="212" y="54" width="46" height="8" rx="1.5" fill="#090d16" />
+            {/* Frame + Trigger Guard */}
+            <path d="M118 78h218l-14 14H208l-28 74h-56l24-74H118z" fill={`url(#wp-body-${uid})`} stroke={accent} strokeWidth="2.4" />
+            <rect x="196" y="92" width="48" height="24" rx="4" fill="none" stroke={accent} strokeWidth="2.5" />
+            <path d="M216 94c4 8 2 14-2 18" stroke="#fef08a" strokeWidth="3" strokeLinecap="round" fill="none" />
+            {/* Textured Grip */}
+            <path d="M140 104h34l-16 46h-34z" fill="#0f172a" stroke={accent} strokeWidth="2" />
+            <path d="M142 114h24M137 126h24M132 138h24" stroke={accent} strokeWidth="2" opacity="0.7" />
+            {/* Underbarrel rail */}
+            <rect x="254" y="82" width="66" height="7" rx="1.5" fill={accent} />
           </g>
         )}
 
         {weaponId === 'katana' && (
           <g>
-            <path d="M42 132l44-22 252-76 42-6-22 24-252 68-42 22z" fill={`url(#wp-metal-${weaponId}-${skin.id})`} stroke={accent} strokeWidth="2.5" />
-            <path d="M88 110L342 36" stroke={`url(#wp-neon-${weaponId}-${skin.id})`} strokeWidth="5" strokeLinecap="round" />
-            <rect x="78" y="88" width="14" height="40" rx="3" transform="rotate(-18 85 108)" fill={accent} />
+            {/* Sweeping Curved Energy Katana Blade */}
+            <path d="M110 118Q250 86 420 28L396 50Q254 106 122 134z" fill={`url(#wp-steel-${uid})`} stroke={accent} strokeWidth="2.5" />
+            <path d="M118 124Q254 90 412 32" stroke={`url(#wp-skin-${uid})`} strokeWidth="5.5" strokeLinecap="round" fill="none" />
+            {/* Tsuba Handguard */}
+            <ellipse cx="114" cy="126" rx="9" ry="26" transform="rotate(-18 114 126)" fill={accent} stroke="#fef08a" strokeWidth="2" />
+            {/* Wrapped Handle (Tsuka) */}
+            <path d="M36 146l72-24 8 16-72 24z" fill={`url(#wp-body-${uid})`} stroke={accent} strokeWidth="2.2" />
+            <path d="M48 142l10 15M66 136l10 15M84 130l10 15" stroke={accent} strokeWidth="2.5" />
           </g>
         )}
 
         {weaponId === 'frag' && (
           <g>
-            <rect x="184" y="18" width="52" height="18" rx="4" fill={accent} />
-            <path d="M236 22l34 16-10 18-24-12z" fill="#e2e8f0" />
-            <ellipse cx="210" cy="96" rx="58" ry="56" fill={`url(#wp-body-${weaponId}-${skin.id})`} stroke={accent} strokeWidth="4" />
-            <path d="M158 76h104M156 102h108M166 126h88M210 40v112" stroke={accent} strokeWidth="3" />
-            <circle cx="210" cy="96" r="18" fill={`url(#wp-neon-${weaponId}-${skin.id})`} opacity="0.85" />
-          </g>
-        )}
-
-        {weaponId === 'crossbow' && (
-          <g>
-            <path d="M62 84h296v14H62z" fill={`url(#wp-body-${weaponId}-${skin.id})`} stroke={accent} strokeWidth="2.5" />
-            <path d="M270 18c44 26 60 66 60 73s-16 47-60 73" fill="none" stroke={`url(#wp-neon-${weaponId}-${skin.id})`} strokeWidth="8" strokeLinecap="round" />
-            <path d="M270 18L142 91l128 73" fill="none" stroke="#e2e8f0" strokeWidth="2.5" />
-            <rect x="148" y="64" width="66" height="16" rx="3" fill={`url(#wp-metal-${weaponId}-${skin.id})`} stroke={accent} strokeWidth="1.5" />
+            {/* Pin & Spoon Lever */}
+            <rect x="200" y="18" width="60" height="22" rx="5" fill={`url(#wp-steel-${uid})`} stroke={accent} strokeWidth="2" />
+            <path d="M260 22l44 20-12 24-32-16z" fill={`url(#wp-skin-${uid})`} stroke="#0f172a" strokeWidth="1.8" />
+            <circle cx="192" cy="30" r="14" fill="none" stroke="#fef08a" strokeWidth="3.5" />
+            {/* Fragmentation Core Body */}
+            <ellipse cx="230" cy="108" rx="64" ry="62" fill={`url(#wp-body-${uid})`} stroke={accent} strokeWidth="3.5" />
+            <path d="M174 84h112M168 110h124M178 136h104M230 46v124M202 52v112M258 52v112" stroke={accent} strokeWidth="2.6" opacity="0.85" />
+            <circle cx="230" cy="108" r="22" fill={`url(#wp-skin-${uid})`} opacity="0.92" />
+            <circle cx="230" cy="108" r="10" fill="#090d16" />
           </g>
         )}
       </svg>
@@ -2751,7 +4246,11 @@ function ArmoryWeaponArtwork({
 export function Lobby() {
   const [activeTab, setActiveTab] = useState<BottomDockTab>('LOBBY');
   const [activeModal, setActiveModal] = useState<LobbyModalKind>('none');
-  const [unreadMail, setUnreadMail] = useState(1);
+  const [mails, setMails] = useState<MailEntry[]>(INITIAL_MAILS);
+  const [mailFolder, setMailFolder] = useState<MailFolderId>('SYSTEM');
+  const [selectedMailId, setSelectedMailId] = useState<string>('booyah-rewards');
+  const [mailPage, setMailPage] = useState<number>(1);
+  const [mailToast, setMailToast] = useState<string>('');
 
   const [friends, setFriends] = useState<FriendEntry[]>(INITIAL_FRIENDS);
   const [squadCreated, setSquadCreated] = useState(false);
@@ -2764,9 +4263,12 @@ export function Lobby() {
     null,
   );
 
-  const [selectedRankId, setSelectedRankId] = useState<string>('gold');
-  const [selectedMapId, setSelectedMapId] = useState<string>('neo-city');
-  const [selectedModeId, setSelectedModeId] = useState<string>('ranked');
+  const [selectedRankId, setSelectedRankId] = useState<string>('heroic');
+  const [selectedMapId, setSelectedMapId] = useState<string>('bermuda');
+  const [rankedSidebarTab, setRankedSidebarTab] = useState<RankedSidebarTab>('RANKED');
+  const [rankMapQuery, setRankMapQuery] = useState<string>('');
+  const rankSearchInputRef = useRef<HTMLInputElement | null>(null);
+  const [rankToast, setRankToast] = useState<string>('');
   const [rankMenuOpen, setRankMenuOpen] = useState(false);
 
   const [settingsTab, setSettingsTab] = useState<SettingsTabId>('SENSITIVITY');
@@ -2807,64 +4309,68 @@ export function Lobby() {
   const [coins, setCoins] = useState<number>(125750);
   const [diamonds, setDiamonds] = useState<number>(8420);
 
-  const [armoryCategory, setArmoryCategory] = useState<ArmoryCategoryId>('RIFLE');
-  const [selectedWeaponByCategory, setSelectedWeaponByCategory] = useState<
-    Record<ArmoryCategoryId, string>
-  >({
-    RIFLE: 'm4a1',
-    SMG: 'mp5',
-    SHOTGUN: 'm1887',
-    SNIPER: 'awm',
-    PISTOL: 'deagle',
-    MELEE: 'katana',
-    GRENADE: 'frag',
-    OTHERS: 'crossbow',
-  });
+  const [armoryCategory, setArmoryCategory] = useState<ArmoryCategoryId>('M4A1');
   const [selectedSkinId, setSelectedSkinId] = useState<string>('inferno');
   const [equippedWeaponId, setEquippedWeaponId] = useState<string>('m4a1');
   const [equippedSkinId, setEquippedSkinId] = useState<string>('inferno');
-  const [weaponLevels, setWeaponLevels] = useState<Record<string, number>>(() =>
-    Object.fromEntries(ARMORY_WEAPONS.map((w) => [w.id, w.baseLevel])),
-  );
-  const [favoriteWeapons, setFavoriteWeapons] = useState<string[]>(['m4a1']);
-  const [showWeaponCompare, setShowWeaponCompare] = useState(false);
+  const [showWeaponInHand, setShowWeaponInHand] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('rocket_lobby_hold_weapon') === 'true';
+    } catch {
+      return false;
+    }
+  });
   const [armoryToast, setArmoryToast] = useState('');
+  const [weaponSpinDeg, setWeaponSpinDeg] = useState(0);
+  const weaponYawRef = useRef<number>(0);
+  const syncWeaponYawRef = useRef<(() => void) | null>(null);
+  const weaponDragRef = useRef<{ pointerId: number; lastX: number } | null>(null);
 
   const [equippedCharacterId, setEquippedCharacterId] = useState<string>('kabir');
   const [selectedCharacterId, setSelectedCharacterId] = useState<string>('kabir');
-  const [characterRoleFilter, setCharacterRoleFilter] =
-    useState<CharacterRoleFilter>('ALL');
-  const [characterSubTab, setCharacterSubTab] =
-    useState<CharacterSubTab>('CHARACTER');
-  const [selectedVaultOutfitIdx, setSelectedVaultOutfitIdx] = useState<number>(0);
-  const [characterBios, setCharacterBios] = useState<Record<string, string>>(() => {
-    const defaults = Object.fromEntries(
-      CHARACTER_ROSTER.map((c) => [c.id, c.defaultBio]),
-    );
-    try {
-      const saved = window.localStorage.getItem('rocket_racing_char_bios');
-      if (saved) {
-        return { ...defaults, ...(JSON.parse(saved) as Record<string, string>) };
-      }
-    } catch {
-      // Ignore invalid localStorage payload
-    }
-    return defaults;
-  });
-  const [isEditingCharBio, setIsEditingCharBio] = useState(false);
-  const [charBioDraft, setCharBioDraft] = useState('');
+  const [characterGenderFilter, setCharacterGenderFilter] =
+    useState<CharacterGenderFilter>('ALL');
   const [characterToast, setCharacterToast] = useState('');
+  const [characterSpinDeg, setCharacterSpinDeg] = useState(0);
+  const characterYawRef = useRef<number>(0);
+  const syncCharacterYawRef = useRef<(() => void) | null>(null);
+  const charDragRef = useRef<{ pointerId: number; lastX: number } | null>(null);
+  const charGridScrollRef = useRef<HTMLDivElement | null>(null);
 
   const [profileBio, setProfileBio] = useState<string>(() => {
     try {
-      return window.localStorage.getItem('rocket_racing_kabir_bio') || '';
+      return (
+        window.localStorage.getItem('rocket_racing_kabir_bio') ||
+        'Play Like a Legend !'
+      );
     } catch {
-      return '';
+      return 'Play Like a Legend !';
     }
   });
   const [isEditingBio, setIsEditingBio] = useState(false);
   const [bioDraft, setBioDraft] = useState('');
   const [uidCopied, setUidCopied] = useState(false);
+  const [profileLikes, setProfileLikes] = useState<number>(12567);
+  const [profileLiked, setProfileLiked] = useState<boolean>(false);
+  const [profileLeftTab, setProfileLeftTab] = useState<
+    'PROFILE' | 'ACHIEVEMENTS' | 'HISTORY' | 'REPLAY' | 'GUILD'
+  >('PROFILE');
+  const [profileRankTab, setProfileRankTab] = useState<'BR-RANKED' | 'CS-RANKED'>(
+    'BR-RANKED',
+  );
+  const [profileCharSpinDeg, setProfileCharSpinDeg] = useState(10);
+  const [profileDogSpinDeg, setProfileDogSpinDeg] = useState(30);
+  const profileYawRef = useRef<number>(0.18);
+  const profileDogYawRef = useRef<number>(0.52);
+  const syncProfileYawRef = useRef<(() => void) | null>(null);
+  const resolveProfileDragTargetRef = useRef<
+    ((clientX: number, clientY: number) => 'character' | 'dog') | null
+  >(null);
+  const profileDragRef = useRef<{
+    pointerId: number;
+    lastX: number;
+    target: 'character' | 'dog';
+  } | null>(null);
 
   const [matchmaking, setMatchmaking] = useState(false);
   const [queueSeconds, setQueueSeconds] = useState(0);
@@ -3019,8 +4525,6 @@ export function Lobby() {
 
   const selectedRank = getRankTierById(selectedRankId);
   const selectedMap = getRankMapById(selectedMapId);
-  const selectedMode =
-    GAME_MODES.find((m) => m.id === selectedModeId) ?? GAME_MODES[0];
 
   const handleCopyUid = async () => {
     try {
@@ -3060,54 +4564,53 @@ export function Lobby() {
   };
 
   const categoryWeapons = filterArmoryWeaponsByCategory(armoryCategory);
-  const currentArmoryWeapon =
-    categoryWeapons.find((w) => w.id === selectedWeaponByCategory[armoryCategory]) ??
-    categoryWeapons[0] ??
-    ARMORY_WEAPONS[0];
+  const currentArmoryWeapon = categoryWeapons[0] ?? ARMORY_WEAPONS[0];
   const currentSkin =
     ARMORY_SKIN_VARIANTS.find((s) => s.id === selectedSkinId) ??
     ARMORY_SKIN_VARIANTS[0];
-  const currentWeaponLevel =
-    weaponLevels[currentArmoryWeapon.id] ?? currentArmoryWeapon.baseLevel;
+  const equippedWeaponSkinObj =
+    ARMORY_SKIN_VARIANTS.find((s) => s.id === equippedSkinId) ??
+    ARMORY_SKIN_VARIANTS[0];
   const currentWeaponAttrs = computeWeaponAttributes(
     currentArmoryWeapon,
     currentSkin,
-    currentWeaponLevel,
+    currentArmoryWeapon.baseLevel,
   );
   const isCurrentWeaponEquipped =
     equippedWeaponId === currentArmoryWeapon.id &&
     equippedSkinId === currentSkin.id;
-  const isWeaponFavorite = favoriteWeapons.includes(currentArmoryWeapon.id);
 
-  const handleUpgradeCurrentWeapon = () => {
-    const res = upgradeWeaponLevel(currentWeaponLevel, coins);
-    if (!res.upgraded) {
-      setArmoryToast(
-        currentWeaponLevel >= 15
-          ? `${currentArmoryWeapon.name} is already Max Level!`
-          : `Need ${res.cost.toLocaleString()} coins to upgrade.`,
-      );
-      return;
-    }
-    setWeaponLevels((prev) => ({
-      ...prev,
-      [currentArmoryWeapon.id]: res.nextLevel,
-    }));
-    setCoins(res.nextCoins);
-    setArmoryToast(
-      `Upgraded ${currentArmoryWeapon.name} to Lv. ${res.nextLevel}! (-${res.cost.toLocaleString()} coins)`,
-    );
-  };
-
-  const handleEquipCurrentWeapon = () => {
+  const handleSelectCurrentWeapon = () => {
     setEquippedWeaponId(currentArmoryWeapon.id);
     setEquippedSkinId(currentSkin.id);
     setArmoryToast(
-      `Equipped ${currentArmoryWeapon.name} - ${currentSkin.label}`,
+      `Selected ${currentArmoryWeapon.name} (${currentSkin.label})`,
     );
   };
 
-  const filteredCharacters = filterCharactersByRole(characterRoleFilter);
+  const handleToggleShowWeaponInHand = () => {
+    const next = !showWeaponInHand;
+    setShowWeaponInHand(next);
+    try {
+      window.localStorage.setItem(
+        'rocket_lobby_hold_weapon',
+        next ? 'true' : 'false',
+      );
+    } catch {
+      // Ignore storage error
+    }
+    if (next) {
+      setEquippedWeaponId(currentArmoryWeapon.id);
+      setEquippedSkinId(currentSkin.id);
+      setArmoryToast(
+        `Holding ${currentArmoryWeapon.name} in Lobby & Profile`,
+      );
+    } else {
+      setArmoryToast('Removed weapon from player hand');
+    }
+  };
+
+  const filteredCharacters = filterCharactersByGender(characterGenderFilter);
   const selectedCharacter =
     CHARACTER_ROSTER.find((c) => c.id === selectedCharacterId) ??
     CHARACTER_ROSTER[0];
@@ -3115,28 +4618,6 @@ export function Lobby() {
     CHARACTER_ROSTER.find((c) => c.id === equippedCharacterId) ??
     CHARACTER_ROSTER[0];
   const isSelectedCharEquipped = equippedCharacterId === selectedCharacter.id;
-  const currentCharBio =
-    characterBios[selectedCharacter.id] ?? selectedCharacter.defaultBio;
-
-  const handleStartEditCharBio = () => {
-    setCharBioDraft(currentCharBio);
-    setIsEditingCharBio(true);
-  };
-
-  const handleSaveCharBio = () => {
-    const cleaned = normalizeProfileBio(charBioDraft) || selectedCharacter.defaultBio;
-    setCharacterBios((prev) => {
-      const next = { ...prev, [selectedCharacter.id]: cleaned };
-      try {
-        window.localStorage.setItem('rocket_racing_char_bios', JSON.stringify(next));
-      } catch {
-        // Ignore quota errors
-      }
-      return next;
-    });
-    setIsEditingCharBio(false);
-    setCharacterToast(`Updated bio for ${selectedCharacter.name}`);
-  };
 
   const handleEquipCharacter = () => {
     setEquippedCharacterId(selectedCharacter.id);
@@ -3147,18 +4628,53 @@ export function Lobby() {
   const offlineFriends = friends.filter((f) => !f.online);
   const squadMembers = friends.filter((f) => squadMemberIds.includes(f.id));
   const drawerSlidOut = drawerOffsetX > FRIEND_DRAWER_MAX_OFFSET_PX * 0.5;
+  const unreadMail = mails.filter((m) => !m.read).length;
+  const folderMails = mails.filter((m) => m.folder === mailFolder);
+  const activeMail =
+    folderMails.find((m) => m.id === selectedMailId) ?? folderMails[0] ?? null;
+
   const isFullScreenModal =
     activeModal === 'search' ||
     activeModal === 'profile' ||
+    activeModal === 'mail' ||
     activeModal === 'weapon' ||
+    activeModal === 'vault' ||
     activeModal === 'character' ||
     activeModal === 'settings' ||
     activeModal === 'rank';
 
   return (
-    <div className="relative w-full h-full overflow-hidden select-none">
+    <div
+      data-equipped-character={equippedCharacter.id}
+      data-equipped-weapon={`${equippedWeaponId}:${equippedSkinId}`}
+      data-holding-weapon={showWeaponInHand ? equippedWeaponId : 'none'}
+      className="relative w-full h-full overflow-hidden select-none"
+    >
       {/* Isolated 3D Showroom Canvas */}
-      <LobbyCanvasViewport resetSignal={resetCameraSignal} />
+      <LobbyCanvasViewport
+        resetSignal={resetCameraSignal}
+        displayCharacterId={
+          activeModal === 'character' ? selectedCharacter.id : equippedCharacter.id
+        }
+        heldWeapon={
+          showWeaponInHand
+            ? { id: equippedWeaponId, skin: equippedWeaponSkinObj }
+            : null
+        }
+        isCharacterSelectOpen={activeModal === 'character'}
+        characterYawRef={characterYawRef}
+        syncCharacterYawRef={syncCharacterYawRef}
+        isWeaponStageOpen={activeModal === 'weapon'}
+        displayWeaponId={currentArmoryWeapon.id}
+        displayWeaponSkin={currentSkin}
+        weaponYawRef={weaponYawRef}
+        syncWeaponYawRef={syncWeaponYawRef}
+        isProfileStageOpen={activeModal === 'profile'}
+        profileYawRef={profileYawRef}
+        profileDogYawRef={profileDogYawRef}
+        syncProfileYawRef={syncProfileYawRef}
+        resolveProfileDragTargetRef={resolveProfileDragTargetRef}
+      />
 
       {/* Full-Viewport Game HUD Overlay (hidden cleanly when full-screen overlays are open) */}
       {!isFullScreenModal && (
@@ -3172,6 +4688,7 @@ export function Lobby() {
             onClick={() => {
               setRankMenuOpen(false);
               setIsEditingBio(false);
+              setProfileLeftTab('PROFILE');
               setActiveModal((prev) => (prev === 'profile' ? 'none' : 'profile'));
             }}
             className="pointer-events-auto group flex min-w-0 max-w-[58vw] sm:max-w-none items-center gap-2 sm:gap-3 rounded-[4px] border border-white/15 bg-[#0e1522]/85 px-2 py-1.5 sm:px-2.5 sm:py-2 text-left shadow-[0_10px_28px_rgba(0,0,0,0.45)] transition-colors hover:border-amber-400/60 hover:bg-[#131d2f]/95 focus-visible:outline-2 focus-visible:outline-amber-400"
@@ -3239,7 +4756,7 @@ export function Lobby() {
               type="button"
               data-testid="btn-mail"
               onClick={() => {
-                setUnreadMail(0);
+                setMailToast('');
                 setActiveModal((prev) => (prev === 'mail' ? 'none' : 'mail'));
               }}
               aria-label="Open mail"
@@ -3453,6 +4970,8 @@ export function Lobby() {
               data-testid="rank-button"
               onClick={() => {
                 setRankMenuOpen(false);
+                setRankMapQuery('');
+                setRankToast('');
                 setActiveModal('rank');
               }}
               className="group flex items-center justify-between gap-2 rounded-[4px] border border-red-500/45 bg-gradient-to-r from-[#240b13]/92 via-[#111726]/92 to-[#0e1522]/92 px-3 py-2 text-left shadow-[0_10px_28px_rgba(0,0,0,0.5)] transition-all hover:border-amber-400 hover:bg-[#1a1524] focus-visible:outline-2 focus-visible:outline-amber-400"
@@ -3547,29 +5066,35 @@ export function Lobby() {
             >
               {(
                 [
-                  { id: 'LOBBY', label: 'LOBBY', icon: Home },
+                  { id: 'OUTFIT', label: 'OUTFIT', icon: Shirt },
                   { id: 'WEAPON', label: 'WEAPON', icon: Crosshair },
                   { id: 'CHARACTER', label: 'CHARACTER', icon: User },
                   { id: 'SQUAD', label: 'SQUAD', icon: Users },
                 ] as const
               ).map(({ id, label, icon: Icon }) => {
-                const isActive = activeTab === id;
+                const isActive =
+                  (id === 'OUTFIT' && (activeTab === 'OUTFIT' || activeTab === 'VAULT')) ||
+                  activeTab === id;
                 const onClick = () => {
                   setRankMenuOpen(false);
                   if (id === 'SQUAD') {
                     handleToggleSquadGroup();
                   } else if (id === 'WEAPON') {
+                    weaponYawRef.current = 0;
+                    setWeaponSpinDeg(0);
                     setActiveTab('WEAPON');
                     setArmoryToast('');
                     setActiveModal('weapon');
+                  } else if (id === 'OUTFIT') {
+                    setActiveTab('OUTFIT');
+                    setActiveModal('vault');
                   } else if (id === 'CHARACTER') {
+                    characterYawRef.current = 0;
+                    setCharacterSpinDeg(0);
+                    setSelectedCharacterId(equippedCharacterId);
                     setActiveTab('CHARACTER');
-                    setIsEditingCharBio(false);
                     setCharacterToast('');
                     setActiveModal('character');
-                  } else {
-                    setActiveTab('LOBBY');
-                    setActiveModal('none');
                   }
                 };
                 return (
@@ -3578,7 +5103,7 @@ export function Lobby() {
                     type="button"
                     data-testid={`nav-${id.toLowerCase()}`}
                     onClick={onClick}
-                    className={`flex items-center gap-1.5 sm:gap-2 rounded-[3px] px-2.5 sm:px-4 py-1.5 sm:py-2 font-['Chakra_Petch',sans-serif] text-[11px] sm:text-sm font-bold tracking-wider whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-amber-400 ${
+                    className={`flex items-center gap-1.5 sm:gap-2 rounded-[3px] px-2.5 sm:px-3.5 py-1.5 sm:py-2 font-['Chakra_Petch',sans-serif] text-[11px] sm:text-sm font-bold tracking-wider whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-amber-400 ${
                       isActive
                         ? 'bg-white text-slate-950 shadow-sm'
                         : 'text-slate-200 hover:bg-white/10 hover:text-white'
@@ -3960,225 +5485,513 @@ export function Lobby() {
         </div>
       )}
 
-      {/* Full-Screen Photo-Matched Interactive Profile Screen */}
+      {/* Full-Screen Recreated ROCKET FIRE Profile Screen with Live 3D Character & Cyber Dog */}
       {activeModal === 'profile' && (
         <div
           data-testid="profile-overlay"
           role="dialog"
           aria-modal="true"
           aria-label="Player Profile"
-          className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-end overflow-hidden bg-[#0b070c] text-slate-100"
+          className="pointer-events-auto fixed inset-0 z-30 flex flex-col overflow-hidden bg-transparent text-slate-100"
         >
-          {/* Left Character Showcase from User Profile Image (cropped cleanly so static right card never leaks) */}
-          <div className="absolute inset-0 pointer-events-none">
-            <img
-              src={PROFILE_SHOWCASE_IMAGE_URL}
-              alt="KABIR Character Showcase"
-              className="h-full w-full object-cover object-left"
-            />
-            <div
-              aria-hidden="true"
-              className="absolute inset-0"
-              style={{
-                background:
-                  'linear-gradient(90deg, rgba(8,10,16,0.04) 0%, rgba(16,8,14,0.12) 45%, rgba(36,6,12,0.97) 56%, rgb(18,4,8) 60%, rgb(16,4,8) 100%)',
-              }}
-            />
-            <div
-              aria-hidden="true"
-              className="absolute inset-y-0 right-0 w-1/2 opacity-55"
-              style={{
-                background:
-                  'radial-gradient(circle at 88% 35%, rgba(220,38,38,0.45), transparent 60%)',
-              }}
-            />
-          </div>
+          {/* Fiery crimson edge atmosphere framing the live 3D Character + Cyber-Dog stage */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-0 bg-[radial-gradient(ellipse_at_bottom_left,rgba(220,38,38,0.28)_0%,rgba(190,18,60,0.1)_30%,transparent_58%),radial-gradient(ellipse_at_top_right,rgba(220,38,38,0.24)_0%,transparent_50%),linear-gradient(90deg,rgba(12,3,8,0.22)_0%,transparent_30%,transparent_55%,rgba(18,3,10,0.45)_100%)]"
+          />
 
-          {/* Top-Right Close / Back Button */}
-          <button
-            type="button"
-            data-testid="close-profile"
-            onClick={() => {
-              setIsEditingBio(false);
-              setActiveModal('none');
-            }}
-            aria-label="Close profile"
-            className="absolute right-4 top-4 z-20 flex h-10 w-10 items-center justify-center rounded-[3px] border border-white/20 bg-black/55 text-white transition-colors hover:border-amber-400 hover:bg-black/80 focus-visible:outline-2 focus-visible:outline-amber-400"
-          >
-            <X className="h-6 w-6" />
-          </button>
-
-          {/* Right Interactive Profile Card (Matches photo crimson/black/gold card) */}
-          <div className="relative z-10 flex w-full sm:w-[min(520px,54vw)] lg:w-[min(560px,48vw)] flex-col gap-3 px-4 py-6 sm:mr-6 lg:mr-10">
-            {/* Upper Crimson Card: Avatar + KABIR + Level + Click-to-Copy UID */}
-            <div className="overflow-hidden rounded-[4px] border border-red-500/75 bg-[#12090d]/92 shadow-[0_18px_48px_rgba(0,0,0,0.75)]">
-              <div className="relative flex items-center gap-4 border-b border-red-500/40 bg-gradient-to-r from-[#5a0b15]/90 via-[#2a0910]/95 to-[#120a10] p-3.5 sm:p-4">
-                <KabirPhotoAvatar
-                  size={84}
-                  className="border-2 border-white/85 shadow-[0_0_20px_rgba(239,68,68,0.5)]"
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2.5">
-                    <h2 className="font-['Chakra_Petch',sans-serif] text-2xl sm:text-3xl font-black italic tracking-wider text-white">
-                      KABIR
-                    </h2>
-                    <span
-                      aria-label="Male"
-                      className="text-xl sm:text-2xl font-bold text-sky-400 leading-none"
-                    >
-                      ♂
-                    </span>
-                  </div>
-                  <div className="mt-2 inline-flex items-center gap-1.5 rounded-[2px] border border-white/15 bg-black/45 px-2.5 py-0.5 text-xs font-bold text-amber-300">
-                    <Trophy
-                      className="h-3.5 w-3.5"
-                      style={{ color: selectedRank.badgeColor }}
-                      aria-hidden="true"
-                    />
-                    <span>{selectedRank.name}</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Level Ribbon + Click-to-Copy UID Row */}
-              <div className="flex flex-wrap items-center justify-between gap-2 bg-[#11131b]/95 pr-3">
+          {/* Top Bar matching Reference */}
+          <header className="relative z-20 flex h-12 sm:h-14 [@media(max-height:500px)]:h-10 shrink-0 items-center justify-between gap-2 border-b border-red-500/60 bg-gradient-to-r from-[#3d0611]/95 via-[#170610]/95 to-[#12040a]/95 px-2.5 sm:px-5 shadow-[0_2px_20px_rgba(220,38,38,0.3)]">
+            <div className="flex items-center gap-2 rounded-[3px] border border-red-500/50 bg-black/55 px-2 py-1 [@media(max-height:500px)]:py-0.5">
+              {equippedCharacter.id === 'kabir' ? (
+                <KabirPhotoAvatar size={32} />
+              ) : (
                 <div
-                  className="flex items-center bg-gradient-to-r from-amber-500 to-yellow-400 px-4 py-1.5 pr-7 font-['Chakra_Petch',sans-serif] text-sm sm:text-base font-black text-slate-950"
-                  style={{ clipPath: 'polygon(0 0, 100% 0, 88% 100%, 0 100%)' }}
-                >
-                  Lv. 68
+                  aria-hidden="true"
+                  style={{
+                    width: 32,
+                    height: 32,
+                    ...computeCropBackgroundStyle(
+                      CHARACTER_SELECT_IMAGE_URL,
+                      getCharacterPortraitCrop(
+                        equippedCharacter.gridCol,
+                        equippedCharacter.gridRow,
+                      ),
+                    ),
+                  }}
+                  className="shrink-0 rounded-[2px] border border-white/50 bg-[#121622]"
+                />
+              )}
+              <div className="leading-tight">
+                <div className="flex items-center gap-1 font-['Chakra_Petch',sans-serif] text-xs sm:text-sm font-bold text-white">
+                  <span>KABIR</span>
+                  <span className="text-sky-400">♂</span>
                 </div>
-
-                <div className="flex items-center gap-2.5 py-1.5">
-                  <span className="text-white/25" aria-hidden="true">
-                    |
-                  </span>
-                  <button
-                    type="button"
-                    data-testid="copy-uid-btn"
-                    onClick={handleCopyUid}
-                    title="Click to copy UID"
-                    className="group flex items-center gap-2 rounded-[3px] px-2 py-0.5 font-['Chakra_Petch',sans-serif] text-sm sm:text-base font-bold tracking-wide text-white tabular-nums transition-colors hover:bg-white/10 hover:text-amber-300 focus-visible:outline-2 focus-visible:outline-amber-400"
-                  >
-                    <span>UID: {KABIR_UID}</span>
-                    {uidCopied ? (
-                      <span
-                        data-testid="uid-copied-badge"
-                        className="inline-flex items-center gap-1 rounded-[2px] bg-emerald-500/20 px-1.5 py-0.5 text-[11px] font-bold text-emerald-300"
-                      >
-                        <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                        Copied
-                      </span>
-                    ) : (
-                      <Copy
-                        className="h-3.5 w-3.5 text-slate-400 group-hover:text-amber-300"
-                        aria-hidden="true"
-                      />
-                    )}
-                  </button>
+                <div className="text-[10px] text-slate-300 tabular-nums">
+                  Lv. 68 UID: {KABIR_UID}
                 </div>
               </div>
             </div>
 
-            {/* Lower BIO Card: Clickable & Editable Bio Box with Pencil Trigger */}
-            <div className="rounded-[4px] border border-red-500/45 bg-[#12151f]/94 p-3.5 sm:p-4 shadow-[0_16px_40px_rgba(0,0,0,0.7)]">
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <span className="h-4 w-1 bg-amber-400" aria-hidden="true" />
-                  <span className="font-['Chakra_Petch',sans-serif] text-sm font-bold tracking-wider uppercase text-slate-200">
-                    BIO
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  data-testid="edit-bio-btn"
-                  onClick={handleStartEditBio}
-                  aria-label="Edit player bio"
-                  title="Edit Bio"
-                  className="flex h-8 w-8 items-center justify-center rounded-[3px] text-slate-200 transition-colors hover:bg-white/10 hover:text-amber-300 focus-visible:outline-2 focus-visible:outline-amber-400"
-                >
-                  <Pencil className="h-4 w-4" />
-                </button>
-              </div>
+            <div className="flex items-center gap-3">
+              <span className="font-['Chakra_Petch',sans-serif] text-sm sm:text-lg font-black italic tracking-widest uppercase text-slate-100">
+                PROFILE
+              </span>
+              <button
+                type="button"
+                data-testid="close-profile"
+                onClick={() => {
+                  setIsEditingBio(false);
+                  setActiveModal('none');
+                }}
+                aria-label="Close profile"
+                className="flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-[3px] border border-amber-400/50 bg-black/60 text-amber-400 transition-colors hover:border-amber-300 hover:bg-amber-400 hover:text-slate-950"
+              >
+                <X className="h-5 w-5 stroke-[2.5]" />
+              </button>
+            </div>
+          </header>
 
-              {isEditingBio ? (
-                <div className="mt-2.5 space-y-2.5">
-                  <textarea
-                    data-testid="bio-textarea"
-                    value={bioDraft}
-                    onChange={(e) => setBioDraft(e.target.value.slice(0, 140))}
-                    rows={3}
-                    maxLength={140}
-                    placeholder="Write your racing bio here..."
-                    className="w-full resize-none rounded-[3px] border border-amber-400/50 bg-[#0b0e15] p-2.5 text-sm text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none"
-                  />
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] text-slate-400 tabular-nums">
-                      {bioDraft.length}/140
+          {/* Main Profile Body */}
+          <div className="relative z-10 flex flex-1 min-h-0 items-stretch justify-between gap-2 sm:gap-4 p-2 sm:p-4 [@media(max-height:500px)]:p-1.5 overflow-hidden">
+            {/* Left 5-Tab Glowing Navigation Rail */}
+            <aside
+              aria-label="Profile sections"
+              className="flex w-[142px] sm:w-[186px] [@media(max-height:500px)]:w-[144px] shrink-0 flex-col gap-1.5 sm:gap-2 [@media(max-height:500px)]:gap-1 overflow-y-auto overscroll-contain pr-0.5 self-start"
+            >
+              {(
+                [
+                  { id: 'PROFILE', label: 'PROFILE', icon: User, available: true },
+                  { id: 'ACHIEVEMENTS', label: 'ACHIEVEMENTS', icon: Trophy, available: false },
+                  { id: 'HISTORY', label: 'HISTORY', icon: History, available: false },
+                  { id: 'REPLAY', label: 'REPLAY', icon: Play, available: false },
+                  { id: 'GUILD', label: 'GUILD', icon: Shield, available: false },
+                ] as const
+              ).map(({ id, label, icon: Icon, available }) => {
+                const active = profileLeftTab === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    data-testid={`profile-tab-${id.toLowerCase()}`}
+                    title={available ? label : 'Next update coming soon'}
+                    onClick={() => {
+                      setIsEditingBio(false);
+                      setProfileLeftTab(id);
+                    }}
+                    className={`flex shrink-0 items-center gap-2 sm:gap-2.5 rounded-[3px] border px-2.5 sm:px-3.5 py-2 sm:py-3 [@media(max-height:500px)]:py-1.5 [@media(max-height:500px)]:px-2 text-left font-['Chakra_Petch',sans-serif] text-[11px] sm:text-sm [@media(max-height:500px)]:text-[10.5px] font-black italic tracking-wider uppercase whitespace-nowrap transition-all ${
+                      active
+                        ? 'border-amber-300 bg-gradient-to-r from-[#facc15] to-[#f59e0b] text-slate-950 shadow-[0_0_22px_rgba(250,204,21,0.5)]'
+                        : 'border-red-500/60 bg-gradient-to-r from-[#230710]/92 to-[#10060c]/92 text-slate-100 shadow-[0_0_14px_rgba(220,38,38,0.28)] hover:border-amber-400/70 hover:text-white'
+                    }`}
+                  >
+                    <Icon className="h-4 w-4 sm:h-5 sm:w-5 [@media(max-height:500px)]:h-3.5 [@media(max-height:500px)]:w-3.5 shrink-0" aria-hidden="true" />
+                    <span>{label}</span>
+                  </button>
+                );
+              })}
+            </aside>
+
+            {/* Center Interactive 3D Character + Cyber-Dog Stage (Independent Rotation!) */}
+            <div
+              data-testid="profile-3d-stage"
+              data-equipped-character={equippedCharacter.id}
+              data-holding-weapon={showWeaponInHand ? equippedWeaponId : 'none'}
+              data-char-yaw={profileCharSpinDeg}
+              data-dog-yaw={profileDogSpinDeg}
+              onPointerDown={(e) => {
+                e.currentTarget.setPointerCapture(e.pointerId);
+                const target =
+                  resolveProfileDragTargetRef.current?.(e.clientX, e.clientY) ??
+                  'character';
+                profileDragRef.current = {
+                  pointerId: e.pointerId,
+                  lastX: e.clientX,
+                  target,
+                };
+              }}
+              onPointerMove={(e) => {
+                if (
+                  !profileDragRef.current ||
+                  profileDragRef.current.pointerId !== e.pointerId
+                ) {
+                  return;
+                }
+                const dx = e.clientX - profileDragRef.current.lastX;
+                profileDragRef.current.lastX = e.clientX;
+                if (profileDragRef.current.target === 'dog') {
+                  profileDogYawRef.current += dx * 0.015;
+                } else {
+                  profileYawRef.current += dx * 0.012;
+                }
+                syncProfileYawRef.current?.();
+              }}
+              onPointerUp={(e) => {
+                if (profileDragRef.current?.pointerId === e.pointerId) {
+                  if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                    e.currentTarget.releasePointerCapture(e.pointerId);
+                  }
+                  profileDragRef.current = null;
+                  setProfileCharSpinDeg(
+                    Math.round((profileYawRef.current * 180) / Math.PI),
+                  );
+                  setProfileDogSpinDeg(
+                    Math.round((profileDogYawRef.current * 180) / Math.PI),
+                  );
+                  syncProfileYawRef.current?.();
+                }
+              }}
+              onPointerCancel={() => {
+                profileDragRef.current = null;
+              }}
+              style={{ touchAction: 'none' }}
+              className="relative flex-1 min-w-0 cursor-grab active:cursor-grabbing"
+            />
+
+            {/* Right Interactive Rocket Fire Profile Card OR "Next update coming soon" Screen */}
+            {profileLeftTab === 'PROFILE' ? (
+              <div
+                data-testid="profile-card"
+                className="relative z-10 flex w-[264px] sm:w-[296px] lg:w-[316px] [@media(max-height:500px)]:w-[276px] shrink-0 flex-col justify-between rounded-[4px] border border-red-500/75 bg-gradient-to-b from-[#1a050d]/92 via-[#11040b]/94 to-[#0b0308]/96 p-2 sm:p-3 [@media(max-height:500px)]:p-1.5 shadow-[0_0_32px_rgba(220,38,38,0.28)] overflow-y-auto"
+              >
+                {/* Brand Name: Rocket fire (replaces FREE FIRE) */}
+                <div className="mb-1.5 [@media(max-height:500px)]:mb-1 flex items-center justify-between">
+                  <div className="inline-flex items-center gap-1.5">
+                    <Flame className="h-4 w-4 text-amber-400" aria-hidden="true" />
+                    <span
+                      data-testid="profile-brand-title"
+                      className="font-['Chakra_Petch',sans-serif] text-sm sm:text-base [@media(max-height:500px)]:text-xs font-black italic tracking-wider uppercase text-white drop-shadow-[0_2px_8px_rgba(239,68,68,0.65)]"
+                    >
+                      Rocket fire
                     </span>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setIsEditingBio(false)}
-                        className="rounded-[3px] border border-white/15 px-3 py-1 text-xs font-semibold text-slate-300 hover:bg-white/10"
+                  </div>
+                </div>
+
+                {/* Upper Player Info Strip: Framed Avatar + Lv. 68 + Silver Banner + Likes + UID */}
+                <div className="relative overflow-hidden rounded-[3px] border border-red-500/45 bg-[#12060c]/95">
+                  <div className="flex items-stretch">
+                    {/* Framed Portrait + Diagonal Lv. 68 Ribbon */}
+                    <div className="relative shrink-0 bg-[#1a0912] p-1 [@media(max-height:500px)]:p-1">
+                      {equippedCharacter.id === 'kabir' ? (
+                        <KabirPhotoAvatar
+                          size={58}
+                          className="border-2 border-white/90 shadow-[0_0_14px_rgba(239,68,68,0.45)] [@media(max-height:500px)]:!h-10 [@media(max-height:500px)]:!w-10"
+                        />
+                      ) : (
+                        <div
+                          aria-hidden="true"
+                          style={{
+                            width: 58,
+                            height: 58,
+                            ...computeCropBackgroundStyle(
+                              CHARACTER_SELECT_IMAGE_URL,
+                              getCharacterPortraitCrop(
+                                equippedCharacter.gridCol,
+                                equippedCharacter.gridRow,
+                              ),
+                            ),
+                          }}
+                          className="shrink-0 rounded-[2px] border-2 border-white/90 bg-[#121622] [@media(max-height:500px)]:!h-10 [@media(max-height:500px)]:!w-10"
+                        />
+                      )}
+                      <div
+                        className="mt-1 bg-gradient-to-r from-[#facc15] to-[#eab308] px-1.5 py-0.5 pr-2.5 font-['Chakra_Petch',sans-serif] text-[10.5px] sm:text-xs [@media(max-height:500px)]:text-[9.5px] font-black text-slate-950"
+                        style={{ clipPath: 'polygon(0 0, 100% 0, 88% 100%, 0 100%)' }}
                       >
-                        Cancel
-                      </button>
-                      <button
-                        type="button"
-                        data-testid="save-bio-btn"
-                        onClick={handleSaveBio}
-                        className="rounded-[3px] bg-[#facc15] px-4 py-1 text-xs font-extrabold uppercase tracking-wider text-slate-950 hover:bg-yellow-300"
-                      >
-                        Save
-                      </button>
+                        Lv. 68
+                      </div>
+                    </div>
+
+                    {/* Right Silver/Dark Split Info */}
+                    <div className="flex flex-1 min-w-0 flex-col justify-between">
+                      {/* Light-Silver Identity Row (matches reference banner) */}
+                      <div className="flex flex-1 flex-col justify-between bg-gradient-to-r from-[#e2e8f0] via-[#cbd5e1] to-[#94a3b8] px-2 py-1 text-slate-950">
+                        <div>
+                          <div className="flex items-center gap-1">
+                            <h2 className="font-['Chakra_Petch',sans-serif] text-sm sm:text-base [@media(max-height:500px)]:text-xs font-black italic tracking-wide uppercase leading-none text-slate-950">
+                              KABIR
+                            </h2>
+                            <span className="text-sm font-bold text-sky-600 leading-none">
+                              ♂
+                            </span>
+                          </div>
+                          <div className="text-[10.5px] [@media(max-height:500px)]:text-[9.5px] font-bold text-slate-700">
+                            {selectedLanguage}
+                          </div>
+                        </div>
+
+                        <div className="mt-1 flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 text-slate-800" aria-hidden="true">
+                            <Calendar className="h-3.5 w-3.5" />
+                            <Moon className="h-3.5 w-3.5" />
+                            <Globe className="h-3.5 w-3.5" />
+                          </div>
+
+                          {/* Interactive Profile Like Button */}
+                          <button
+                            type="button"
+                            data-testid="profile-like-btn"
+                            onClick={() => {
+                              setProfileLiked((liked) => {
+                                const next = !liked;
+                                setProfileLikes((cnt) => (next ? cnt + 1 : cnt - 1));
+                                return next;
+                              });
+                            }}
+                            aria-label={profileLiked ? 'Unlike profile' : 'Like profile'}
+                            className={`inline-flex items-center gap-1 rounded-[2px] px-2 py-0.5 font-['Chakra_Petch',sans-serif] text-xs sm:text-sm [@media(max-height:500px)]:text-[11px] font-black tabular-nums transition-colors ${
+                              profileLiked
+                                ? 'bg-red-600 text-white shadow'
+                                : 'bg-slate-900/15 text-slate-950 hover:bg-slate-900/25'
+                            }`}
+                          >
+                            <ThumbsUp className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span data-testid="profile-likes-count">{profileLikes}</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Dark Bottom UID Copy Row */}
+                      <div className="flex items-center justify-end gap-2 bg-[#16070f] px-3 py-1 [@media(max-height:500px)]:py-0.5">
+                        <button
+                          type="button"
+                          data-testid="copy-uid-btn"
+                          onClick={handleCopyUid}
+                          title="Click to copy UID"
+                          className="group inline-flex items-center gap-1.5 font-['Chakra_Petch',sans-serif] text-xs sm:text-sm [@media(max-height:500px)]:text-[11px] font-bold tracking-wider text-white tabular-nums hover:text-amber-300"
+                        >
+                          <span>UID: {KABIR_UID}</span>
+                          {uidCopied ? (
+                            <span
+                              data-testid="uid-copied-badge"
+                              className="inline-flex items-center gap-0.5 rounded-[2px] bg-emerald-500/25 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300"
+                            >
+                              <Check className="h-3 w-3" aria-hidden="true" />
+                              Copied
+                            </span>
+                          ) : (
+                            <Copy
+                              className="h-3.5 w-3.5 text-slate-300 group-hover:text-amber-300"
+                              aria-hidden="true"
+                            />
+                          )}
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </div>
-              ) : (
+
+                {/* BR-RANKED / CS-RANKED Tabs */}
+                <div className="mt-2.5 [@media(max-height:500px)]:mt-1.5 grid grid-cols-2 gap-2">
+                  {(['BR-RANKED', 'CS-RANKED'] as const).map((tab) => {
+                    const active = profileRankTab === tab;
+                    return (
+                      <button
+                        key={tab}
+                        type="button"
+                        data-testid={`profile-rank-tab-${tab.toLowerCase()}`}
+                        onClick={() => setProfileRankTab(tab)}
+                        className={`py-1.5 [@media(max-height:500px)]:py-1 font-['Chakra_Petch',sans-serif] text-xs sm:text-sm [@media(max-height:500px)]:text-[11px] font-black italic tracking-wider uppercase transition-all ${
+                          active
+                            ? 'bg-gradient-to-r from-[#facc15] to-[#eab308] text-slate-950 shadow-[0_0_14px_rgba(250,204,21,0.4)]'
+                            : 'border-b-2 border-white/25 bg-black/35 text-slate-200 hover:border-amber-400/60 hover:text-white'
+                        }`}
+                        style={
+                          active
+                            ? { clipPath: 'polygon(0 0, 100% 0, 95% 100%, 0 100%)' }
+                            : undefined
+                        }
+                      >
+                        {tab}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Rank Crest + Battle Style & Social Style */}
+                <div className="my-2 [@media(max-height:500px)]:my-1 grid grid-cols-2 items-center gap-2 border-b border-white/10 pb-2 [@media(max-height:500px)]:pb-1">
+                  {/* Left: Heroic Rank Crest & Stars */}
+                  <div className="flex items-center gap-2.5 border-r border-white/15 pr-2">
+                    <div className="flex h-12 w-12 sm:h-14 sm:w-14 [@media(max-height:500px)]:h-9 [@media(max-height:500px)]:w-9 shrink-0 items-center justify-center rounded-full border border-red-500/55 bg-gradient-to-b from-[#4c0713] to-[#1a050b] shadow-[0_0_18px_rgba(239,68,68,0.4)]">
+                      <Trophy
+                        className="h-7 w-7 sm:h-8 sm:w-8 [@media(max-height:500px)]:h-5 [@media(max-height:500px)]:w-5"
+                        style={{ color: selectedRank.badgeColor }}
+                        aria-hidden="true"
+                      />
+                    </div>
+                    <div className="leading-tight">
+                      <div
+                        data-testid="profile-rank-name"
+                        className="font-['Chakra_Petch',sans-serif] text-sm sm:text-base [@media(max-height:500px)]:text-xs font-bold text-white"
+                      >
+                        {profileRankTab === 'BR-RANKED' ? selectedRank.name : 'Heroic'}
+                      </div>
+                      <div className="mt-0.5 flex items-center gap-1 font-['Chakra_Petch',sans-serif] text-xs sm:text-sm [@media(max-height:500px)]:text-[11px] font-bold text-amber-400 tabular-nums">
+                        <span>★</span>
+                        <span>{profileRankTab === 'BR-RANKED' ? 45 : 32}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Right: Battle Style & Social Style Ribbons */}
+                  <div className="flex flex-col gap-1.5 [@media(max-height:500px)]:gap-1 pl-1">
+                    <div>
+                      <div className="text-[10px] sm:text-xs font-semibold text-slate-300">
+                        Battle Style
+                      </div>
+                      <div
+                        className="mt-0.5 bg-gradient-to-r from-[#facc15] via-[#fbbf24] to-[#d97706] px-3 py-0.5 text-center font-['Chakra_Petch',sans-serif] text-xs sm:text-sm [@media(max-height:500px)]:text-[10px] font-black italic text-slate-950"
+                        style={{ clipPath: 'polygon(6% 0, 100% 0, 94% 100%, 0 100%)' }}
+                      >
+                        Rush-er
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] sm:text-xs font-semibold text-slate-300">
+                        Social Style
+                      </div>
+                      <div
+                        className="mt-0.5 bg-gradient-to-r from-[#c084fc] via-[#9333ea] to-[#7e22ce] px-3 py-0.5 text-center font-['Chakra_Petch',sans-serif] text-xs sm:text-sm [@media(max-height:500px)]:text-[10px] font-black italic text-white"
+                        style={{ clipPath: 'polygon(6% 0, 100% 0, 94% 100%, 0 100%)' }}
+                      >
+                        Socialite
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* 4 Golden Honor Badges Row */}
+                <div
+                  className="my-1 [@media(max-height:500px)]:my-0.5 flex items-center justify-around py-1 [@media(max-height:500px)]:py-0.5"
+                  aria-label="Player honor emblems"
+                >
+                  {[Crown, Award, Flame, Shield].map((BadgeIcon, idx) => (
+                    <div
+                      key={idx}
+                      className="flex h-10 w-10 sm:h-11 sm:w-11 [@media(max-height:500px)]:h-7 [@media(max-height:500px)]:w-7 items-center justify-center rounded-full border border-amber-400/45 bg-gradient-to-b from-amber-500/20 to-amber-900/20 text-amber-300 shadow-[0_0_14px_rgba(250,204,21,0.3)]"
+                    >
+                      <BadgeIcon className="h-5 w-5 sm:h-6 sm:w-6 [@media(max-height:500px)]:h-3.5 [@media(max-height:500px)]:w-3.5" aria-hidden="true" />
+                    </div>
+                  ))}
+                </div>
+
+                {/* Bottom Inline Bio Display & Editor ("Play Like a Legend !") */}
+                <div className="mt-1.5 [@media(max-height:500px)]:mt-1 rounded-[3px] border border-red-500/45 bg-black/45 p-2 sm:p-2.5 [@media(max-height:500px)]:p-1.5">
+                  {isEditingBio ? (
+                    <div className="space-y-1.5">
+                      <textarea
+                        data-testid="bio-textarea"
+                        value={bioDraft}
+                        onChange={(e) => setBioDraft(e.target.value.slice(0, 140))}
+                        rows={2}
+                        maxLength={140}
+                        placeholder="Write your bio here..."
+                        className="w-full resize-none rounded-[3px] border border-amber-400/60 bg-[#0b070e] p-2 text-xs sm:text-sm text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none"
+                      />
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10px] text-slate-400 tabular-nums">
+                          {bioDraft.length}/140
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setIsEditingBio(false)}
+                            className="rounded-[2px] border border-white/15 px-2.5 py-0.5 text-[11px] font-semibold text-slate-300 hover:bg-white/10"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            data-testid="save-bio-btn"
+                            onClick={handleSaveBio}
+                            className="rounded-[2px] bg-[#facc15] px-3 py-0.5 text-[11px] font-black uppercase tracking-wider text-slate-950 hover:bg-yellow-300"
+                          >
+                            Save
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        data-testid="bio-display-btn"
+                        onClick={handleStartEditBio}
+                        className="flex-1 min-w-0 text-left text-xs sm:text-sm [@media(max-height:500px)]:text-[11px] font-medium text-slate-100 hover:text-amber-300 transition-colors"
+                      >
+                        <span className="truncate block">
+                          {profileBio || 'Play Like a Legend !'}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="edit-bio-btn"
+                        onClick={handleStartEditBio}
+                        aria-label="Edit player bio"
+                        title="Edit Bio"
+                        className="shrink-0 rounded-[2px] p-1 text-slate-400 hover:bg-white/10 hover:text-amber-300 transition-colors"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            ) : (
+              /* Coming Soon panel for ACHIEVEMENTS / HISTORY / REPLAY / GUILD */
+              <div
+                data-testid="profile-unavailable-panel"
+                className="relative z-10 flex w-[264px] sm:w-[296px] lg:w-[316px] [@media(max-height:500px)]:w-[276px] shrink-0 flex-col items-center justify-center gap-3 rounded-[4px] border border-red-500/70 bg-gradient-to-b from-[#1a050d]/92 to-[#0b0308]/96 p-4 text-center shadow-[0_0_32px_rgba(220,38,38,0.28)]"
+              >
+                <div className="flex h-14 w-14 items-center justify-center rounded-[4px] border border-red-500/45 bg-[#230811] text-amber-400">
+                  <Shield className="h-7 w-7" aria-hidden="true" />
+                </div>
+                <div className="font-['Chakra_Petch',sans-serif] text-xs font-black tracking-widest uppercase text-red-400">
+                  {profileLeftTab}
+                </div>
+                <h2
+                  data-testid="profile-unavailable-title"
+                  className="font-['Chakra_Petch',sans-serif] text-2xl sm:text-3xl font-black tracking-wide text-white"
+                >
+                  Next update coming soon
+                </h2>
+                <p className="text-sm font-medium text-slate-400">
+                  No Available UI
+                </p>
                 <button
                   type="button"
-                  data-testid="bio-display-btn"
-                  onClick={handleStartEditBio}
-                  className="mt-2.5 min-h-[76px] w-full rounded-[3px] border border-white/5 bg-black/25 p-2.5 text-left text-sm text-slate-200 transition-colors hover:border-white/15 hover:bg-black/40"
+                  data-testid="profile-back-btn"
+                  onClick={() => setProfileLeftTab('PROFILE')}
+                  className="mt-2 rounded-[3px] bg-gradient-to-r from-[#facc15] to-[#f59e0b] px-6 py-2 font-['Chakra_Petch',sans-serif] text-sm font-black tracking-wider uppercase text-slate-950 hover:from-yellow-300 hover:to-amber-400 transition-colors"
                 >
-                  {profileBio ? (
-                    <span className="whitespace-pre-wrap break-words">{profileBio}</span>
-                  ) : (
-                    <span className="italic text-slate-400">
-                      Tap pencil to write your bio...
-                    </span>
-                  )}
+                  Back to Profile
                 </button>
-              )}
-            </div>
+              </div>
+            )}
           </div>
         </div>
       )}
 
-      {/* Full-Screen Photo-Matched ARMORY Screen (opened via WEAPON button) */}
+      {/* Full-Screen Recreated ARMORY Screen with Live 3D Weapons */}
       {activeModal === 'weapon' && (
         <div
           data-testid="armory-overlay"
           role="dialog"
           aria-modal="true"
           aria-label="Weapon Armory"
-          className="pointer-events-auto fixed inset-0 z-30 flex flex-col overflow-hidden bg-[#070a12] text-slate-100"
+          className="pointer-events-auto fixed inset-0 z-30 flex flex-col overflow-hidden bg-transparent text-slate-100"
         >
-          {/* Hangar Ambient Lighting Backdrop (zero static UI bleed) */}
+          {/* Fiery crimson-amber edge atmosphere framing the open 3D Armory stage */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0"
-            style={{
-              background: `radial-gradient(circle at 56% 52%, ${currentSkin.glowRgba.replace('0.55', '0.22').replace('0.52', '0.22').replace('0.5', '0.22')} 0%, rgba(18, 28, 48, 0.85) 45%, #06080f 100%)`,
-            }}
+            className="pointer-events-none absolute inset-0 z-0 bg-[radial-gradient(ellipse_at_bottom_left,rgba(220,38,38,0.28)_0%,rgba(234,88,12,0.1)_28%,transparent_58%),radial-gradient(ellipse_at_top_right,rgba(220,38,38,0.22)_0%,transparent_48%),linear-gradient(135deg,rgba(153,27,27,0.2)_0%,transparent_28%,transparent_75%,rgba(185,28,28,0.22)_100%)]"
           />
 
           {/* Top Bar */}
-          <header className="relative z-20 flex h-12 sm:h-14 shrink-0 items-center justify-between gap-2 border-b border-red-500/45 bg-gradient-to-r from-[#2c0912]/95 via-[#0e1422]/95 to-[#121622]/95 px-2.5 sm:px-5">
+          <header className="relative z-20 flex h-12 sm:h-14 [@media(max-height:500px)]:h-10 shrink-0 items-center justify-between gap-2 border-b border-red-500/60 bg-gradient-to-r from-[#3a070f]/95 via-[#0e1528]/95 to-[#1b0a18]/95 px-2.5 sm:px-5 shadow-[0_2px_18px_rgba(220,38,38,0.28)]">
             <div className="flex items-center gap-2 sm:gap-5 min-w-0">
               {/* Player Pill */}
-              <div className="flex items-center gap-2 rounded-[3px] border border-red-500/40 bg-black/50 px-2 py-1">
+              <div className="flex items-center gap-2 rounded-[3px] border border-red-500/45 bg-black/55 px-2 py-1 [@media(max-height:500px)]:py-0.5">
                 <KabirPhotoAvatar size={32} />
                 <div className="leading-tight">
                   <div className="flex items-center gap-1 font-['Chakra_Petch',sans-serif] text-xs sm:text-sm font-bold text-white">
@@ -4193,11 +6006,11 @@ export function Lobby() {
 
               {/* Coins & Diamonds */}
               <div className="hidden sm:flex items-center gap-3 text-xs sm:text-sm font-bold tabular-nums">
-                <div className="flex items-center gap-1.5 rounded-[3px] border border-white/15 bg-black/45 px-2.5 py-1">
+                <div className="flex items-center gap-1.5 rounded-[3px] border border-white/15 bg-black/50 px-2.5 py-1">
                   <Coins className="h-4 w-4 text-amber-400" aria-hidden="true" />
                   <span data-testid="armory-coins">{coins.toLocaleString()}</span>
                 </div>
-                <div className="flex items-center gap-1.5 rounded-[3px] border border-white/15 bg-black/45 px-2 py-1">
+                <div className="flex items-center gap-1.5 rounded-[3px] border border-white/15 bg-black/50 px-2 py-1">
                   <Gem className="h-4 w-4 text-sky-400" aria-hidden="true" />
                   <span data-testid="armory-diamonds">{diamonds.toLocaleString()}</span>
                   <button
@@ -4218,7 +6031,7 @@ export function Lobby() {
             </div>
 
             <div className="flex items-center gap-2 sm:gap-3">
-              <div className="inline-flex items-center gap-2 border border-amber-400/50 bg-gradient-to-r from-[#2c1d0c] to-[#1a1114] px-3 sm:px-5 py-1 text-xs sm:text-sm font-['Chakra_Petch',sans-serif] font-black tracking-widest text-amber-300">
+              <div className="inline-flex items-center gap-2 border border-amber-400/60 bg-gradient-to-r from-[#361b0c] to-[#1d0f16] px-3 sm:px-5 py-1 text-xs sm:text-sm font-['Chakra_Petch',sans-serif] font-black tracking-widest text-amber-300 shadow-[0_0_12px_rgba(245,158,11,0.2)]">
                 <Award className="h-4 w-4 text-amber-400" aria-hidden="true" />
                 <span>ARMORY</span>
               </div>
@@ -4230,7 +6043,7 @@ export function Lobby() {
                   setActiveTab('LOBBY');
                 }}
                 aria-label="Close Armory"
-                className="flex h-9 w-9 items-center justify-center rounded-[3px] border border-white/15 bg-black/50 text-white hover:border-amber-400 hover:bg-black/80 transition-colors"
+                className="flex h-9 w-9 [@media(max-height:500px)]:h-8 [@media(max-height:500px)]:w-8 items-center justify-center rounded-[3px] border border-red-500/35 bg-black/55 text-white hover:border-amber-400 hover:bg-black/80 transition-colors"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -4238,21 +6051,21 @@ export function Lobby() {
           </header>
 
           {/* Main Armory Body */}
-          <div className="relative z-10 flex flex-1 flex-col overflow-hidden p-2 sm:p-4 gap-2 sm:gap-3">
+          <div className="relative z-10 flex flex-1 min-h-0 flex-col overflow-hidden p-2 sm:p-4 [@media(max-height:500px)]:p-1.5 gap-2 sm:gap-3 [@media(max-height:500px)]:gap-1.5">
             {armoryToast && (
               <div
                 data-testid="armory-toast"
-                className="pointer-events-none absolute left-1/2 top-2 -translate-x-1/2 z-30 rounded-[3px] border border-amber-400/60 bg-[#0d1421]/95 px-3 py-1 text-xs font-bold text-amber-300 shadow-lg"
+                className="pointer-events-none absolute right-2 top-8 sm:right-5 sm:top-11 [@media(max-height:500px)]:right-2 [@media(max-height:500px)]:top-7 z-30 rounded-[3px] border border-amber-400/60 bg-[#0d1421]/95 px-2.5 py-1 text-[10px] sm:text-xs [@media(max-height:500px)]:text-[10px] font-bold text-amber-300 shadow-lg"
               >
                 {armoryToast}
               </div>
             )}
 
-            <div className="flex flex-1 min-h-0 gap-2 sm:gap-4 overflow-hidden">
-              {/* Left Category Rail */}
+            <div className="flex flex-1 min-h-0 gap-2 sm:gap-4 [@media(max-height:500px)]:gap-2 overflow-hidden">
+              {/* Left 7-Weapon Rail: Rank-sized buttons (wider + scrollable for smaller screens) */}
               <aside
-                aria-label="Weapon Categories"
-                className="flex w-[98px] sm:w-[144px] shrink-0 flex-col gap-1 sm:gap-1.5 overflow-y-auto pr-0.5"
+                aria-label="Weapons"
+                className="flex w-[158px] sm:w-[186px] lg:w-[202px] [@media(max-height:500px)]:w-[162px] shrink-0 flex-col gap-1.5 sm:gap-2 [@media(max-height:500px)]:gap-1.5 overflow-y-auto overscroll-contain pr-1"
               >
                 {ARMORY_CATEGORIES.map((cat) => {
                   const active = armoryCategory === cat.id;
@@ -4260,96 +6073,49 @@ export function Lobby() {
                     <button
                       key={cat.id}
                       type="button"
-                      data-testid={`armory-cat-${cat.id.toLowerCase()}`}
+                      data-testid={`armory-cat-${cat.id.toLowerCase().replace(/\s+/g, '-')}`}
                       onClick={() => {
+                        weaponYawRef.current = 0;
+                        setWeaponSpinDeg(0);
                         setArmoryCategory(cat.id);
                         setArmoryToast('');
                       }}
-                      className={`flex items-center gap-2.5 rounded-[3px] border px-2.5 sm:px-3 py-2 sm:py-2.5 text-left font-['Chakra_Petch',sans-serif] text-[11px] sm:text-xs font-extrabold tracking-wider uppercase transition-colors ${
+                      className={`flex shrink-0 items-center gap-2 sm:gap-2.5 rounded-[3px] border px-2.5 sm:px-3.5 py-2 sm:py-3 [@media(max-height:500px)]:px-2.5 [@media(max-height:500px)]:py-2 text-left font-['Chakra_Petch',sans-serif] text-xs sm:text-sm [@media(max-height:500px)]:text-xs font-black italic tracking-wider uppercase whitespace-nowrap transition-all ${
                         active
-                          ? 'border-amber-300 bg-gradient-to-r from-[#facc15] to-[#eab308] text-slate-950 shadow-[0_0_16px_rgba(250,204,21,0.35)]'
-                          : 'border-red-500/35 bg-[#120b12]/90 text-slate-200 hover:border-amber-400/50 hover:bg-[#1e121b]'
+                          ? 'border-amber-300 bg-gradient-to-r from-[#facc15] to-[#f59e0b] text-slate-950 shadow-[0_0_20px_rgba(250,204,21,0.48)]'
+                          : 'border-red-500/45 bg-gradient-to-r from-[#1a0a13]/92 to-[#0e0a16]/90 text-slate-100 hover:border-amber-400/60 hover:text-white'
                       }`}
                     >
                       <ArmoryCategoryIcon
                         category={cat.id}
-                        className="h-4 w-7 shrink-0"
+                        className="h-4 w-6 sm:h-5 sm:w-8 [@media(max-height:500px)]:h-4 [@media(max-height:500px)]:w-6 shrink-0"
                       />
-                      <span className="truncate">{cat.label}</span>
+                      <span className="leading-tight whitespace-nowrap">{cat.label}</span>
                     </button>
                   );
                 })}
               </aside>
 
-              {/* Center-Left Weapon Details & Attributes */}
-              <div className="flex w-[195px] sm:w-[268px] shrink-0 flex-col justify-between gap-2 overflow-y-auto">
-                <div>
-                  {categoryWeapons.length > 1 && (
-                    <div className="mb-1.5 flex flex-wrap gap-1">
-                      {categoryWeapons.map((w) => (
-                        <button
-                          key={w.id}
-                          type="button"
-                          data-testid={`armory-weapon-${w.id}`}
-                          onClick={() =>
-                            setSelectedWeaponByCategory((prev) => ({
-                              ...prev,
-                              [armoryCategory]: w.id,
-                            }))
-                          }
-                          className={`rounded-[2px] border px-2 py-0.5 text-[10px] font-bold uppercase ${
-                            currentArmoryWeapon.id === w.id
-                              ? 'border-amber-400 bg-amber-400/20 text-amber-300'
-                              : 'border-white/15 bg-black/40 text-slate-300 hover:border-white/35'
-                          }`}
-                        >
-                          {w.name}
-                        </button>
-                      ))}
-                    </div>
-                  )}
+              {/* Left-Center Column: Flush-left Title at Top + Compact ATTRIBUTES anchored at Bottom-Left */}
+              <div className="flex w-[156px] sm:w-[202px] [@media(max-height:500px)]:w-[152px] h-full shrink-0 flex-col justify-between min-h-0">
+                {/* Flush-left weapon title only (no crest badge, no Lv. 7, no description) */}
+                <h2
+                  data-testid="armory-weapon-title"
+                  className="font-['Chakra_Petch',sans-serif] text-base sm:text-2xl [@media(max-height:500px)]:text-sm font-black italic tracking-wide uppercase text-white leading-tight drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)]"
+                >
+                  {currentArmoryWeapon.name}
+                </h2>
 
-                  <div className="flex items-start gap-2">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[3px] border border-red-500/60 bg-gradient-to-br from-red-600/40 to-black/70">
-                      <Flame className="h-5 w-5 text-amber-400" aria-hidden="true" />
-                    </div>
-                    <div className="min-w-0">
-                      <h2
-                        data-testid="armory-weapon-title"
-                        className="font-['Chakra_Petch',sans-serif] text-sm sm:text-xl font-black italic tracking-wide text-white leading-tight"
-                      >
-                        {currentArmoryWeapon.name} - {currentSkin.label}
-                      </h2>
-                      <div className="mt-1 flex items-center gap-2">
-                        <span
-                          data-testid="armory-weapon-level"
-                          className="inline-flex items-center gap-1 rounded-[2px] border border-amber-400/60 bg-amber-500/20 px-2 py-0.5 font-['Chakra_Petch',sans-serif] text-xs font-black text-amber-300"
-                        >
-                          Lv. {currentWeaponLevel}
-                        </span>
-                        {isCurrentWeaponEquipped && (
-                          <span className="rounded-[2px] bg-emerald-500/25 border border-emerald-400/50 px-1.5 py-0.5 text-[10px] font-bold uppercase text-emerald-300">
-                            Equipped
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  <p className="mt-2 text-[11px] sm:text-xs leading-relaxed text-slate-300">
-                    {currentArmoryWeapon.description}
-                  </p>
-                </div>
-
-                {/* ATTRIBUTES Box */}
+                {/* Compact ATTRIBUTES Box anchored at Bottom-Left */}
                 <div
                   data-testid="armory-attributes"
-                  className="rounded-[4px] border border-red-500/45 bg-[#0b101a]/92 p-2.5 sm:p-3 shadow-xl"
+                  className="mt-auto rounded-[4px] border border-red-500/55 bg-gradient-to-b from-[#170914]/92 to-[#090d19]/95 p-2 sm:p-2.5 [@media(max-height:500px)]:p-1.5 shadow-[0_0_22px_rgba(220,38,38,0.22)]"
                 >
-                  <div className="mb-2 border-b border-red-500/60 pb-1 font-['Chakra_Petch',sans-serif] text-xs sm:text-sm font-black italic tracking-wider uppercase text-white">
-                    ATTRIBUTES
+                  <div className="mb-1.5 [@media(max-height:500px)]:mb-1 flex items-center gap-1.5 border-b border-red-500/70 pb-0.5 font-['Chakra_Petch',sans-serif] text-[10px] sm:text-xs [@media(max-height:500px)]:text-[10px] font-black italic tracking-wider uppercase text-white">
+                    <span className="h-2.5 w-1 bg-red-500" aria-hidden="true" />
+                    <span>ATTRIBUTES</span>
                   </div>
-                  <div className="space-y-2 text-[11px] sm:text-xs">
+                  <div className="space-y-1 sm:space-y-1.5 [@media(max-height:500px)]:space-y-1 text-[9.5px] sm:text-[11px] [@media(max-height:500px)]:text-[9px]">
                     {(
                       [
                         {
@@ -4377,26 +6143,19 @@ export function Lobby() {
                       const positive = stat.delta >= 0;
                       return (
                         <div key={stat.label}>
-                          <div className="mb-0.5 flex items-center justify-between">
+                          <div className="mb-0.5 [@media(max-height:500px)]:mb-0 flex items-center justify-between">
                             <span className="font-semibold text-slate-200">
                               {stat.label}
                             </span>
-                            <div className="flex items-center gap-1.5">
-                              {showWeaponCompare && (
-                                <span className="text-[10px] font-bold text-slate-300 tabular-nums">
-                                  {stat.value}
-                                </span>
-                              )}
-                              <span
-                                className={`text-[10px] font-black ${
-                                  positive ? 'text-emerald-400' : 'text-rose-500'
-                                }`}
-                              >
-                                {positive ? '▲' : '▼'}
-                              </span>
-                            </div>
+                            <span
+                              className={`text-[9px] sm:text-[10px] font-black ${
+                                positive ? 'text-emerald-400' : 'text-rose-500'
+                              }`}
+                            >
+                              {positive ? '▲' : '▼'}
+                            </span>
                           </div>
-                          <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/12">
+                          <div className="h-1 sm:h-1.5 [@media(max-height:500px)]:h-1 w-full overflow-hidden rounded-full bg-white/12">
                             <div
                               className={`h-full transition-all duration-300 ${
                                 positive ? 'bg-emerald-400' : 'bg-rose-500'
@@ -4411,163 +6170,99 @@ export function Lobby() {
                 </div>
               </div>
 
-              {/* Center Hero Weapon Stage + Top Utility Icons */}
-              <div className="relative flex flex-1 min-w-0 flex-col items-center justify-center overflow-hidden rounded-[6px] border border-white/10 bg-[#080d18]/75">
-                {/* Top-Right Action Icons (Share, Compare Stats, Favorite) */}
-                <div className="absolute right-3 top-2.5 z-20 flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setArmoryToast(
-                        `Shared ${currentArmoryWeapon.name} - ${currentSkin.label} loadout!`,
-                      )
+              {/* Center Interactive 3D Weapon Stage + Bottom-Right SELECT CTA */}
+              <div className="relative flex flex-1 min-w-0 items-end justify-end">
+                <div
+                  data-testid="armory-3d-stage"
+                  data-weapon-id={currentArmoryWeapon.id}
+                  data-skin-id={currentSkin.id}
+                  data-spin-deg={weaponSpinDeg}
+                  onPointerDown={(e) => {
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                    weaponDragRef.current = { pointerId: e.pointerId, lastX: e.clientX };
+                  }}
+                  onPointerMove={(e) => {
+                    if (
+                      !weaponDragRef.current ||
+                      weaponDragRef.current.pointerId !== e.pointerId
+                    ) {
+                      return;
                     }
-                    aria-label="Share weapon"
-                    title="Share Weapon"
-                    className="flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-[3px] border border-white/20 bg-black/55 text-white hover:border-amber-400 hover:text-amber-300 transition-colors"
-                  >
-                    <Share2 className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="armory-compare-btn"
-                    onClick={() => setShowWeaponCompare((v) => !v)}
-                    aria-label="Toggle stat numbers"
-                    title="Toggle Attribute Values"
-                    className={`flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-[3px] border transition-colors ${
-                      showWeaponCompare
-                        ? 'border-amber-400 bg-amber-400/20 text-amber-300'
-                        : 'border-white/20 bg-black/55 text-white hover:border-amber-400'
-                    }`}
-                  >
-                    <BarChart2 className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="armory-favorite-btn"
-                    onClick={() =>
-                      setFavoriteWeapons((prev) =>
-                        prev.includes(currentArmoryWeapon.id)
-                          ? prev.filter((id) => id !== currentArmoryWeapon.id)
-                          : [...prev, currentArmoryWeapon.id],
-                      )
+                    const dx = e.clientX - weaponDragRef.current.lastX;
+                    weaponDragRef.current.lastX = e.clientX;
+                    weaponYawRef.current += dx * 0.012;
+                    syncWeaponYawRef.current?.();
+                  }}
+                  onPointerUp={(e) => {
+                    if (weaponDragRef.current?.pointerId === e.pointerId) {
+                      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                        e.currentTarget.releasePointerCapture(e.pointerId);
+                      }
+                      weaponDragRef.current = null;
+                      setWeaponSpinDeg(
+                        Math.round((weaponYawRef.current * 180) / Math.PI),
+                      );
+                      syncWeaponYawRef.current?.();
                     }
-                    aria-label="Toggle favorite weapon"
-                    title="Favorite Weapon"
-                    className={`flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-[3px] border transition-colors ${
-                      isWeaponFavorite
-                        ? 'border-amber-400 bg-amber-400/25 text-amber-300'
-                        : 'border-white/20 bg-black/55 text-white hover:border-amber-400'
-                    }`}
-                  >
-                    <Star
-                      className="h-4 w-4"
-                      fill={isWeaponFavorite ? 'currentColor' : 'none'}
-                    />
-                  </button>
+                  }}
+                  onPointerCancel={() => {
+                    weaponDragRef.current = null;
+                  }}
+                  style={{ touchAction: 'none' }}
+                  className="absolute inset-0 cursor-grab active:cursor-grabbing"
+                >
+                  <div className="pointer-events-none absolute top-0.5 right-0.5 sm:top-1 sm:right-1 rounded-[3px] border border-red-500/35 bg-[#0f0816]/85 px-2 py-0.5 text-[9.5px] sm:text-xs [@media(max-height:500px)]:text-[9.5px] font-semibold tracking-wider text-slate-200 whitespace-nowrap shadow">
+                    Drag left or right to rotate 360°
+                  </div>
                 </div>
 
-                {/* Category Pill Tag */}
-                <div className="absolute left-3 top-2.5 z-20 rounded-[2px] border border-white/15 bg-black/55 px-2.5 py-0.5 font-['Chakra_Petch',sans-serif] text-[10px] sm:text-xs font-bold tracking-widest uppercase text-slate-200">
-                  {armoryCategory} · {currentSkin.label}
-                </div>
+                {/* Bottom-Right SHOW IN LOBBY Checkbox Button + SELECT CTA */}
+                <div className="relative z-20 flex flex-col items-end gap-1.5">
+                  <button
+                    type="button"
+                    data-testid="show-in-lobby-btn"
+                    aria-pressed={showWeaponInHand}
+                    onClick={handleToggleShowWeaponInHand}
+                    className={`flex h-7 sm:h-9 [@media(max-height:500px)]:h-7 min-w-[110px] sm:min-w-[172px] [@media(max-height:500px)]:min-w-[108px] items-center justify-between gap-2 rounded-[3px] border px-2.5 sm:px-3.5 font-['Chakra_Petch',sans-serif] text-[10px] sm:text-xs [@media(max-height:500px)]:text-[9.5px] font-black tracking-wider uppercase ${
+                      showWeaponInHand
+                        ? 'border-[#4ade80] bg-[#14532d]/95 text-[#dcfce7] shadow-[0_0_18px_rgba(34,197,94,0.55)]'
+                        : 'border-white/30 bg-[#0d1422]/90 text-slate-200 hover:border-emerald-400/70 hover:text-white'
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`flex h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0 items-center justify-center rounded-[2px] border ${
+                        showWeaponInHand
+                          ? 'border-[#bbf7d0] bg-[#22c55e] text-slate-950 shadow-[0_0_10px_rgba(34,197,94,0.95)]'
+                          : 'border-slate-400 bg-black/50 text-transparent'
+                      }`}
+                    >
+                      <Check className="h-3 w-3 stroke-[3]" />
+                    </span>
+                    <span className="truncate">SHOW IN LOBBY</span>
+                  </button>
 
-                {/* Weapon Showcase Stage (Photo for M4A1 + Distinct Tactical Art per Category) */}
-                <div className="relative flex h-full w-full items-center justify-center p-2 sm:p-6">
-                  <ArmoryWeaponArtwork
-                    weaponId={currentArmoryWeapon.id}
-                    skin={currentSkin}
-                  />
-                  {/* Dynamic Skin Pedestal Ring Accent */}
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute bottom-[8%] h-8 w-[64%] rounded-full blur-md transition-colors duration-300"
-                    style={{
-                      background: `radial-gradient(ellipse at center, ${currentSkin.glowRgba} 0%, transparent 72%)`,
-                    }}
-                  />
+                  <button
+                    type="button"
+                    data-testid="armory-select-btn"
+                    onClick={handleSelectCurrentWeapon}
+                    className={`flex h-9 sm:h-11 [@media(max-height:500px)]:h-8 min-w-[110px] sm:min-w-[172px] [@media(max-height:500px)]:min-w-[108px] items-center justify-center rounded-[3px] px-4 sm:px-5 [@media(max-height:500px)]:px-4 font-['Chakra_Petch',sans-serif] text-xs sm:text-lg [@media(max-height:500px)]:text-xs font-black tracking-wider uppercase shadow-[0_6px_18px_rgba(250,204,21,0.35)] ${
+                      isCurrentWeaponEquipped
+                        ? 'bg-[#22c55e] text-slate-950 hover:bg-[#4ade80]'
+                        : 'bg-gradient-to-r from-[#facc15] to-[#f59e0b] text-slate-950 hover:from-yellow-300 hover:to-amber-400'
+                    }`}
+                  >
+                    {isCurrentWeaponEquipped ? 'SELECTED' : 'SELECT'}
+                  </button>
                 </div>
               </div>
-
-              {/* Right SKIN VARIANTS Stack + EQUIP / UPGRADE Buttons */}
-              <aside className="flex w-[148px] sm:w-[205px] shrink-0 flex-col justify-between gap-2">
-                <div className="flex flex-1 min-h-0 flex-col gap-1.5 overflow-hidden">
-                  <div className="border-b border-red-500/60 bg-gradient-to-r from-[#58141c] to-transparent px-2.5 py-1 font-['Chakra_Petch',sans-serif] text-xs font-black italic tracking-wider uppercase text-white">
-                    SKIN VARIANTS
-                  </div>
-                  <div className="flex flex-1 flex-col gap-1.5 overflow-y-auto">
-                    {ARMORY_SKIN_VARIANTS.slice(0, 4).map((skin) => {
-                      const active = skin.id === currentSkin.id;
-                      return (
-                        <button
-                          key={skin.id}
-                          type="button"
-                          data-testid={`armory-side-skin-${skin.id}`}
-                          onClick={() => {
-                            setSelectedSkinId(skin.id);
-                            setArmoryToast(`Selected ${skin.label}`);
-                          }}
-                          className={`group relative h-[52px] sm:h-[68px] w-full shrink-0 overflow-hidden rounded-[3px] border bg-[#0c121e] transition-all ${
-                            active
-                              ? 'border-2 border-amber-400 shadow-[0_0_16px_rgba(250,204,21,0.45)]'
-                              : 'border-white/15 hover:border-white/45'
-                          }`}
-                        >
-                          {currentArmoryWeapon.id === 'm4a1' ? (
-                            <div
-                              className="h-full w-full"
-                              style={computeCropBackgroundStyle(
-                                ARMORY_IMAGE_URL,
-                                skin.sideCrop ?? skin.bottomCrop,
-                              )}
-                            />
-                          ) : (
-                            <ArmoryWeaponArtwork
-                              weaponId={currentArmoryWeapon.id}
-                              skin={skin}
-                              compact
-                            />
-                          )}
-                          <span className="absolute bottom-0.5 right-1 rounded bg-black/75 px-1 text-[9px] font-bold text-slate-200">
-                            {skin.label.split(' ')[0]}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* EQUIP + UPGRADE CTA Row */}
-                <div className="grid grid-cols-2 gap-1.5 sm:gap-2">
-                  <button
-                    type="button"
-                    data-testid="armory-equip-btn"
-                    onClick={handleEquipCurrentWeapon}
-                    className={`h-9 sm:h-11 rounded-[3px] border font-['Chakra_Petch',sans-serif] text-xs sm:text-sm font-black tracking-wider uppercase transition-colors ${
-                      isCurrentWeaponEquipped
-                        ? 'border-emerald-400 bg-emerald-500 text-slate-950'
-                        : 'border-white/30 bg-[#141a28] text-white hover:border-amber-400 hover:bg-[#1d263b]'
-                    }`}
-                  >
-                    {isCurrentWeaponEquipped ? 'EQUIPPED' : 'EQUIP'}
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="armory-upgrade-btn"
-                    onClick={handleUpgradeCurrentWeapon}
-                    className="flex h-9 sm:h-11 items-center justify-center gap-1 rounded-[3px] bg-[#facc15] font-['Chakra_Petch',sans-serif] text-xs sm:text-sm font-black tracking-wider uppercase text-slate-950 shadow-[0_6px_16px_rgba(250,204,21,0.3)] hover:bg-yellow-300 transition-colors"
-                  >
-                    <ChevronUp className="h-4 w-4 stroke-[3]" aria-hidden="true" />
-                    <span>UPGRADE</span>
-                  </button>
-                </div>
-              </aside>
             </div>
 
-            {/* Bottom 5-Skin Variant Strip */}
+            {/* Bottom 5-Skin Strip (dynamically matches selected weapon: M4A1 or M10/MP5/Sniper/etc.) */}
             <div
-              aria-label="Weapon Skin Variants"
-              className="grid h-[64px] sm:h-[86px] shrink-0 grid-cols-5 gap-2"
+              data-testid="armory-bottom-skins"
+              aria-label="Weapon Skins"
+              className="grid h-[54px] sm:h-[82px] [@media(max-height:500px)]:h-[52px] shrink-0 grid-cols-5 gap-1.5 sm:gap-2"
             >
               {ARMORY_SKIN_VARIANTS.map((skin) => {
                 const active = skin.id === currentSkin.id;
@@ -4581,9 +6276,11 @@ export function Lobby() {
                     data-testid={`armory-skin-${skin.id}`}
                     onClick={() => {
                       setSelectedSkinId(skin.id);
-                      setArmoryToast(`Previewing ${skin.label}`);
+                      setArmoryToast(
+                        `Previewing ${currentArmoryWeapon.name} · ${skin.label}`,
+                      );
                     }}
-                    className={`relative h-full w-full overflow-hidden rounded-[3px] border bg-[#0c121e] transition-all ${
+                    className={`relative h-full w-full overflow-hidden rounded-[3px] border bg-[#0c121e]/95 transition-all ${
                       active
                         ? 'border-2 border-amber-400 shadow-[0_0_18px_rgba(250,204,21,0.45)]'
                         : 'border-white/20 hover:border-white/50'
@@ -4604,8 +6301,8 @@ export function Lobby() {
                         compact
                       />
                     )}
-                    <span className="absolute left-1.5 top-1 rounded bg-black/75 px-1.5 py-0.5 text-[9px] sm:text-[10px] font-bold tracking-wide text-slate-100">
-                      {skin.label}
+                    <span className="absolute left-1.5 top-1 rounded-[2px] bg-black/80 px-1.5 py-0.5 text-[9px] sm:text-[10px] font-bold tracking-wide text-slate-100">
+                      {currentArmoryWeapon.name}
                     </span>
                     {(active || equippedHere) && (
                       <span className="absolute bottom-0 right-0 flex h-5 w-5 items-center justify-center rounded-tl-[4px] bg-amber-400 text-slate-950">
@@ -4620,36 +6317,26 @@ export function Lobby() {
         </div>
       )}
 
-      {/* Full-Screen Photo-Matched CHARACTER SELECTION Screen (opened via CHARACTER button) */}
+      {/* Full-Screen CHARACTER SELECTION Screen with Live Rotatable 3D Stage */}
       {activeModal === 'character' && (
         <div
           data-testid="character-overlay"
           role="dialog"
           aria-modal="true"
           aria-label="Character Selection"
-          className="pointer-events-auto fixed inset-0 z-30 flex flex-col overflow-hidden bg-[#070b14] text-slate-100"
+          className="pointer-events-auto fixed inset-0 z-30 flex flex-col overflow-hidden bg-transparent text-slate-100"
         >
-          {/* Ambient Hangar + Pedestal Aura */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0"
-            style={{
-              background:
-                'radial-gradient(circle at 50% 62%, rgba(56, 189, 248, 0.22) 0%, rgba(15, 25, 44, 0.9) 48%, #060911 100%)',
-            }}
-          />
-
           {/* Top Bar */}
-          <header className="relative z-20 flex h-12 sm:h-14 shrink-0 items-center justify-between gap-2 border-b border-red-500/45 bg-gradient-to-r from-[#2c0912]/95 via-[#0e1422]/95 to-[#121622]/95 px-2.5 sm:px-5">
+          <header className="relative z-20 flex h-11 sm:h-14 shrink-0 items-center justify-between gap-2 border-b border-white/15 bg-[#0a0f1c]/92 px-2.5 sm:px-5">
             <div className="flex items-center gap-2 sm:gap-5 min-w-0">
-              <div className="flex items-center gap-2 rounded-[3px] border border-red-500/40 bg-black/50 px-2 py-1">
-                <KabirPhotoAvatar size={32} />
+              <div className="flex items-center gap-2 rounded-[3px] border border-white/15 bg-black/45 px-2 py-0.5 sm:py-1">
+                <KabirPhotoAvatar size={30} />
                 <div className="leading-tight">
                   <div className="flex items-center gap-1 font-['Chakra_Petch',sans-serif] text-xs sm:text-sm font-bold text-white">
                     <span>KABIR</span>
                     <span className="text-sky-400">♂</span>
                   </div>
-                  <div className="text-[10px] text-slate-300 tabular-nums">
+                  <div className="text-[9px] sm:text-[10px] text-slate-300 tabular-nums">
                     Lv. 68 UID: {KABIR_UID}
                   </div>
                 </div>
@@ -4680,7 +6367,7 @@ export function Lobby() {
               </div>
             </div>
 
-            {/* Top-Right Utility Icons (Crown Rank, Friends, Settings, Back Arrow) */}
+            {/* Top-Right Utility Icons */}
             <div className="flex items-center gap-1.5 sm:gap-2">
               <button
                 type="button"
@@ -4689,7 +6376,7 @@ export function Lobby() {
                 }
                 aria-label="Rank info"
                 title={`Rank: ${selectedRank.name}`}
-                className="flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-[3px] border border-amber-400/35 bg-black/45 text-amber-400 hover:bg-amber-400/15 transition-colors"
+                className="flex h-7 w-7 sm:h-9 sm:w-9 items-center justify-center rounded-[3px] border border-amber-400/35 bg-black/45 text-amber-400 hover:bg-amber-400/15 transition-colors"
               >
                 <Crown className="h-4 w-4" />
               </button>
@@ -4698,7 +6385,7 @@ export function Lobby() {
                 onClick={() => setActiveModal('search')}
                 aria-label="Open player search"
                 title="Friends & Player Search"
-                className="flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-[3px] border border-white/15 bg-black/45 text-white hover:border-amber-400 hover:text-amber-300 transition-colors"
+                className="flex h-7 w-7 sm:h-9 sm:w-9 items-center justify-center rounded-[3px] border border-white/15 bg-black/45 text-white hover:border-amber-400 hover:text-amber-300 transition-colors"
               >
                 <Users className="h-4 w-4" />
               </button>
@@ -4707,7 +6394,7 @@ export function Lobby() {
                 onClick={() => setActiveModal('settings')}
                 aria-label="Open settings"
                 title="Settings"
-                className="flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-[3px] border border-white/15 bg-black/45 text-white hover:border-amber-400 hover:text-amber-300 transition-colors"
+                className="flex h-7 w-7 sm:h-9 sm:w-9 items-center justify-center rounded-[3px] border border-white/15 bg-black/45 text-white hover:border-amber-400 hover:text-amber-300 transition-colors"
               >
                 <Settings className="h-4 w-4" />
               </button>
@@ -4715,21 +6402,22 @@ export function Lobby() {
                 type="button"
                 data-testid="close-character"
                 onClick={() => {
-                  setIsEditingCharBio(false);
+                  characterYawRef.current = 0;
+                  setCharacterSpinDeg(0);
                   setActiveModal('none');
                   setActiveTab('LOBBY');
                 }}
                 aria-label="Back to Lobby"
                 title="Back to Lobby"
-                className="flex h-8 w-8 sm:h-9 sm:w-10 items-center justify-center rounded-[3px] border border-white/20 bg-black/60 text-white hover:border-amber-400 hover:text-amber-300 transition-colors"
+                className="flex h-7 w-7 sm:h-9 sm:w-10 items-center justify-center rounded-[3px] border border-white/20 bg-black/60 text-white hover:border-amber-400 hover:text-amber-300 transition-colors"
               >
                 <ArrowLeft className="h-4 w-4 sm:h-5 sm:w-5" />
               </button>
             </div>
           </header>
 
-          {/* Main 3-Column Body */}
-          <div className="relative z-10 flex flex-1 min-h-0 flex-col justify-between p-2 sm:p-4 gap-2">
+          {/* Main Layout: Left 6-Visible Grid | Open Center 3D Drag Stage | Far Top-Right Slim Corner Tag + Bottom-Right EQUIP */}
+          <div className="relative z-10 flex flex-1 min-h-0 gap-2 sm:gap-4 p-2 sm:p-4">
             {characterToast && (
               <div
                 data-testid="character-toast"
@@ -4739,424 +6427,209 @@ export function Lobby() {
               </div>
             )}
 
-            <div className="flex flex-1 min-h-0 gap-2 sm:gap-4 overflow-hidden">
-              {/* Left Panel: CHARACTER SELECTION Grid / Loadout / Vault */}
-              <div className="flex w-[238px] sm:w-[310px] lg:w-[340px] shrink-0 flex-col overflow-hidden rounded-[4px] border border-red-500/45 bg-[#0b0f19]/92 shadow-2xl">
-                <div className="border-b border-red-500/60 bg-gradient-to-r from-[#68111c] via-[#340d17] to-[#111521] px-3 py-1.5 sm:py-2">
-                  <h2 className="font-['Chakra_Petch',sans-serif] text-sm sm:text-lg font-black italic tracking-wider uppercase text-white">
-                    CHARACTER SELECTION
-                  </h2>
-                </div>
-
-                {/* Role Filter Tabs */}
-                {characterSubTab === 'CHARACTER' && (
-                  <div className="grid grid-cols-4 border-b border-white/15 bg-[#101624]">
-                    {(
-                      ['ALL', 'FIGHTER', 'DEFENDER', 'SUPPORT'] as const
-                    ).map((role) => {
-                      const active = characterRoleFilter === role;
-                      return (
-                        <button
-                          key={role}
-                          type="button"
-                          data-testid={`char-filter-${role.toLowerCase()}`}
-                          onClick={() => setCharacterRoleFilter(role)}
-                          className={`py-1.5 text-[10px] sm:text-xs font-extrabold tracking-wide uppercase transition-colors ${
-                            active
-                              ? 'bg-[#facc15] text-slate-950'
-                              : 'text-slate-300 hover:bg-white/10 hover:text-white'
-                          }`}
-                        >
-                          {role}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-
-                {/* Panel Content */}
-                <div className="flex-1 overflow-y-auto p-2 sm:p-2.5">
-                  {characterSubTab === 'CHARACTER' && (
-                    <div
-                      data-testid="character-grid"
-                      className="grid grid-cols-3 gap-1.5 sm:gap-2"
-                    >
-                      {filteredCharacters.map((char) => {
-                        const selected = char.id === selectedCharacter.id;
-                        const equipped = char.id === equippedCharacterId;
-                        return (
-                          <button
-                            key={char.id}
-                            type="button"
-                            data-testid={`char-card-${char.id}`}
-                            onClick={() => {
-                              setSelectedCharacterId(char.id);
-                              setIsEditingCharBio(false);
-                              setCharacterToast('');
-                            }}
-                            className={`group relative flex flex-col overflow-hidden rounded-[3px] border bg-[#141a29] text-left transition-all ${
-                              selected
-                                ? 'border-2 border-[#facc15] shadow-[0_0_14px_rgba(250,204,21,0.5)]'
-                                : 'border-white/15 hover:border-white/50'
-                            }`}
-                          >
-                            <div
-                              className="aspect-[1/1.05] w-full"
-                              style={computeCropBackgroundStyle(
-                                CHARACTER_SELECT_IMAGE_URL,
-                                getCharacterPortraitCrop(char.gridCol, char.gridRow),
-                              )}
-                            />
-                            {equipped && (
-                              <span
-                                aria-label="Equipped"
-                                className="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-emerald-400 text-slate-950 shadow"
-                              >
-                                <Check className="h-3 w-3 stroke-[3]" />
-                              </span>
-                            )}
-                            <div className="bg-gradient-to-t from-black via-black/90 to-[#111522] px-1 py-0.5 text-center font-['Chakra_Petch',sans-serif] text-[10px] sm:text-xs font-bold text-white truncate">
-                              {char.name}
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-
-                  {characterSubTab === 'LOADOUT' && (
-                    <div
-                      data-testid="char-loadout-panel"
-                      className="space-y-2.5 text-xs"
-                    >
-                      <div className="rounded-[3px] border border-white/15 bg-white/5 p-2.5">
-                        <div className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
-                          Equipped Weapon
-                        </div>
-                        <div className="mt-1 font-['Chakra_Petch',sans-serif] text-sm font-black text-white">
-                          {(
-                            ARMORY_WEAPONS.find((w) => w.id === equippedWeaponId) ??
-                            ARMORY_WEAPONS[0]
-                          ).name}{' '}
-                          -{' '}
-                          {(
-                            ARMORY_SKIN_VARIANTS.find(
-                              (s) => s.id === equippedSkinId,
-                            ) ?? ARMORY_SKIN_VARIANTS[0]
-                          ).label}
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setActiveModal('weapon')}
-                          className="mt-2 rounded-[2px] bg-[#facc15] px-2.5 py-1 text-[10px] font-black uppercase text-slate-950 hover:bg-yellow-300"
-                        >
-                          Change in Armory
-                        </button>
-                      </div>
-                      <div className="rounded-[3px] border border-white/15 bg-white/5 p-2.5">
-                        <div className="text-[10px] font-bold uppercase tracking-wider text-cyan-300">
-                          Active Rank & Skill
-                        </div>
-                        <div className="mt-1 font-bold text-white">
-                          {selectedRank.name} · {selectedCharacter.skillName} (Lv.{' '}
-                          {selectedCharacter.skillLevel})
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {characterSubTab === 'VAULT' && (
-                    <div
-                      data-testid="char-vault-panel"
-                      className="space-y-2 text-xs"
-                    >
-                      {[
-                        selectedCharacter.vaultOutfit,
-                        'Neo City Streetwear',
-                        'Grandmaster Apex Suit',
-                      ].map((outfit, idx) => {
-                        const active = selectedVaultOutfitIdx === idx;
-                        return (
-                          <button
-                            key={outfit}
-                            type="button"
-                            onClick={() => {
-                              setSelectedVaultOutfitIdx(idx);
-                              setCharacterToast(`Equipped outfit: ${outfit}`);
-                            }}
-                            className={`flex w-full items-center justify-between rounded-[3px] border px-3 py-2 text-left ${
-                              active
-                                ? 'border-amber-400 bg-amber-400/15 text-amber-200'
-                                : 'border-white/15 bg-white/5 text-slate-200 hover:border-white/35'
-                            }`}
-                          >
-                            <span className="font-bold">{outfit}</span>
-                            {active && (
-                              <span className="text-[10px] font-black uppercase text-amber-300">
-                                Active
-                              </span>
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
+            {/* Left Panel: CHARACTER SELECTION + ALL / FEMALE / MALE Filter Tabs + 6-Visible Grid */}
+            <div className="flex w-[198px] sm:w-[268px] lg:w-[292px] shrink-0 self-start max-h-full flex-col overflow-hidden rounded-[4px] border border-white/15 bg-[#0b0f19]/92 shadow-2xl">
+              <div className="border-b border-red-500/60 bg-gradient-to-r from-[#68111c] via-[#340d17] to-[#111521] px-2.5 sm:px-3 py-1.5 sm:py-2">
+                <h2 className="font-['Chakra_Petch',sans-serif] text-xs sm:text-base font-black italic tracking-wider uppercase text-white whitespace-nowrap">
+                  CHARACTER SELECTION
+                </h2>
               </div>
 
-              {/* Center Character Showcase + < / > Navigation Arrows */}
-              <div className="relative flex flex-1 min-w-0 items-center justify-center overflow-hidden">
-                <button
-                  type="button"
-                  data-testid="char-prev-btn"
-                  onClick={() => {
-                    setSelectedCharacterId((id) =>
-                      cycleCharacterId(id, -1, characterRoleFilter),
-                    );
-                    setIsEditingCharBio(false);
-                  }}
-                  aria-label="Previous character"
-                  className="absolute left-1 sm:left-3 z-20 flex h-10 w-8 sm:h-12 sm:w-10 items-center justify-center rounded-[3px] text-[#facc15] hover:bg-black/40 transition-colors"
-                >
-                  <ChevronLeft className="h-8 w-8 stroke-[3]" />
-                </button>
-
-                {selectedCharacter.id === 'kabir' ? (
-                  <div className="relative flex h-full w-full items-center justify-center">
-                    <div
-                      className="h-full w-full max-w-[490px]"
-                      style={{
-                        ...computeCropBackgroundStyle(
-                          CHARACTER_SELECT_IMAGE_URL,
-                          { x: 0.354, y: 0.095, w: 0.292, h: 0.795 },
-                        ),
-                        WebkitMaskImage:
-                          'radial-gradient(ellipse 72% 86% at 50% 50%, #000 60%, transparent 96%)',
-                        maskImage:
-                          'radial-gradient(ellipse 72% 86% at 50% 50%, #000 60%, transparent 96%)',
-                      }}
-                    />
-                  </div>
-                ) : (
-                  <div className="relative flex flex-col items-center justify-center gap-4">
-                    <div
-                      className="relative h-[220px] w-[190px] sm:h-[320px] sm:w-[270px] overflow-hidden rounded-[8px] border-2 bg-[#0d1524] shadow-[0_0_40px_rgba(56,189,248,0.35)]"
-                      style={{ borderColor: selectedCharacter.accentColor }}
-                    >
-                      <div
-                        className="h-full w-full"
-                        style={computeCropBackgroundStyle(
-                          CHARACTER_SELECT_IMAGE_URL,
-                          getCharacterPortraitCrop(
-                            selectedCharacter.gridCol,
-                            selectedCharacter.gridRow,
-                          ),
-                        )}
-                      />
-                      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black via-black/80 to-transparent px-3 py-2 text-center">
-                        <div className="font-['Chakra_Petch',sans-serif] text-lg font-black tracking-wider text-white">
-                          {selectedCharacter.name} {selectedCharacter.genderSymbol}
-                        </div>
-                        <div className="text-[11px] font-bold uppercase tracking-widest text-cyan-300">
-                          {selectedCharacter.role}
-                        </div>
-                      </div>
-                    </div>
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none h-7 w-[240px] sm:w-[320px] rounded-full border-2 border-cyan-400/70 shadow-[0_0_28px_rgba(34,211,238,0.6)]"
-                      style={{
-                        background:
-                          'radial-gradient(ellipse at center, rgba(34,211,238,0.35) 0%, transparent 70%)',
-                      }}
-                    />
-                  </div>
-                )}
-
-                <button
-                  type="button"
-                  data-testid="char-next-btn"
-                  onClick={() => {
-                    setSelectedCharacterId((id) =>
-                      cycleCharacterId(id, 1, characterRoleFilter),
-                    );
-                    setIsEditingCharBio(false);
-                  }}
-                  aria-label="Next character"
-                  className="absolute right-1 sm:right-3 z-20 flex h-10 w-8 sm:h-12 sm:w-10 items-center justify-center rounded-[3px] text-[#facc15] hover:bg-black/40 transition-colors"
-                >
-                  <ChevronRight className="h-8 w-8 stroke-[3]" />
-                </button>
-              </div>
-
-              {/* Right Details Panel: Name, Level/XP, SKILLS, CHARACTER BIO */}
-              <aside className="flex w-[224px] sm:w-[290px] lg:w-[325px] shrink-0 flex-col gap-2.5 overflow-y-auto rounded-[4px] border border-red-500/45 bg-[#0b101b]/92 p-3 sm:p-4 shadow-2xl">
-                {/* Character Name + Crest */}
-                <div className="flex items-center justify-between border-b border-red-500/50 pb-2">
-                  <div className="flex items-center gap-2">
-                    <h3
-                      data-testid="char-detail-name"
-                      className="font-['Chakra_Petch',sans-serif] text-xl sm:text-3xl font-black italic tracking-wide text-white"
-                    >
-                      {selectedCharacter.name}
-                    </h3>
-                    <span className="text-lg sm:text-2xl font-bold text-sky-400">
-                      {selectedCharacter.genderSymbol}
-                    </span>
-                  </div>
-                  <div className="flex h-9 w-9 items-center justify-center rounded-[3px] border border-amber-400/60 bg-gradient-to-br from-red-600/45 to-black/70">
-                    <Shield className="h-5 w-5 text-amber-400" aria-hidden="true" />
-                  </div>
-                </div>
-
-                {/* Level & XP Bar */}
-                <div>
-                  <div className="flex items-baseline justify-between">
-                    <span className="font-['Chakra_Petch',sans-serif] text-base sm:text-lg font-black text-amber-400">
-                      Lv. {selectedCharacter.level}
-                    </span>
-                    <span className="text-xs font-semibold text-slate-300 tabular-nums">
-                      {selectedCharacter.xp} / {selectedCharacter.maxXp}
-                    </span>
-                  </div>
-                  <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-white/15">
-                    <div
-                      className="h-full bg-gradient-to-r from-amber-500 to-yellow-300"
-                      style={{
-                        width: `${Math.max(
-                          8,
-                          Math.round(
-                            (selectedCharacter.xp / selectedCharacter.maxXp) * 100,
-                          ),
-                        )}%`,
-                      }}
-                    />
-                  </div>
-                </div>
-
-                {/* SKILLS Box */}
-                <div className="rounded-[4px] border border-white/15 bg-[#121826]/95 overflow-hidden">
-                  <div className="flex items-center gap-2 border-b border-red-500/50 bg-gradient-to-r from-[#4b0e18] to-transparent px-3 py-1.5">
-                    <Swords className="h-3.5 w-3.5 text-red-400" aria-hidden="true" />
-                    <span className="font-['Chakra_Petch',sans-serif] text-xs font-black tracking-wider uppercase text-white">
-                      SKILLS
-                    </span>
-                  </div>
-                  <div className="flex items-start gap-2.5 p-2.5">
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[3px] border border-red-500/60 bg-gradient-to-br from-red-600/40 to-black">
-                      <Zap className="h-5 w-5 text-red-400" aria-hidden="true" />
-                    </div>
-                    <div className="min-w-0 text-xs">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-bold text-white truncate">
-                          {selectedCharacter.skillName}
-                        </span>
-                        <span className="shrink-0 font-bold text-amber-400">
-                          Lv. {selectedCharacter.skillLevel}
-                        </span>
-                      </div>
-                      <p className="mt-1 text-[11px] leading-snug text-slate-300">
-                        {selectedCharacter.skillDesc}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* CHARACTER BIO Box */}
-                <div className="flex-1 rounded-[4px] border border-white/15 bg-[#121826]/95 p-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="h-3.5 w-1 bg-amber-400" aria-hidden="true" />
-                      <span className="font-['Chakra_Petch',sans-serif] text-xs font-black tracking-wider uppercase text-white">
-                        CHARACTER BIO
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      data-testid="edit-char-bio-btn"
-                      onClick={handleStartEditCharBio}
-                      aria-label="Edit character bio"
-                      className="flex h-7 w-7 items-center justify-center rounded-[2px] text-slate-200 hover:bg-white/10 hover:text-amber-300"
-                    >
-                      <Pencil className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-
-                  {isEditingCharBio ? (
-                    <div className="mt-2 space-y-2">
-                      <textarea
-                        data-testid="char-bio-textarea"
-                        value={charBioDraft}
-                        onChange={(e) => setCharBioDraft(e.target.value.slice(0, 140))}
-                        rows={3}
-                        maxLength={140}
-                        className="w-full resize-none rounded-[3px] border border-amber-400/50 bg-[#090d14] p-2 text-xs text-white focus:border-amber-400 focus:outline-none"
-                      />
-                      <div className="flex justify-end gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setIsEditingCharBio(false)}
-                          className="rounded-[2px] border border-white/15 px-2.5 py-1 text-[11px] text-slate-300 hover:bg-white/10"
-                        >
-                          Cancel
-                        </button>
-                        <button
-                          type="button"
-                          data-testid="save-char-bio-btn"
-                          onClick={handleSaveCharBio}
-                          className="rounded-[2px] bg-[#facc15] px-3 py-1 text-[11px] font-extrabold uppercase text-slate-950 hover:bg-yellow-300"
-                        >
-                          Save
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <p
-                      data-testid="char-bio-text"
-                      className="mt-2 text-xs leading-relaxed text-slate-200"
-                    >
-                      {currentCharBio}
-                    </p>
-                  )}
-                </div>
-              </aside>
-            </div>
-
-            {/* Bottom Row: CHARACTER / LOADOUT / VAULT Tabs + EQUIP CTA */}
-            <div className="flex shrink-0 items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5">
-                {(
-                  [
-                    { id: 'CHARACTER', label: 'CHARACTER', icon: Users },
-                    { id: 'LOADOUT', label: 'LOADOUT', icon: Shirt },
-                    { id: 'VAULT', label: 'VAULT', icon: Package },
-                  ] as const
-                ).map(({ id, label, icon: Icon }) => {
-                  const active = characterSubTab === id;
+              {/* Filter Tabs: ALL / FEMALE / MALE */}
+              <div className="grid grid-cols-3 border-b border-white/15 bg-[#101624] shrink-0">
+                {(['ALL', 'FEMALE', 'MALE'] as const).map((genderTab) => {
+                  const active = characterGenderFilter === genderTab;
                   return (
                     <button
-                      key={id}
+                      key={genderTab}
                       type="button"
-                      data-testid={`char-subtab-${id.toLowerCase()}`}
-                      onClick={() => setCharacterSubTab(id)}
-                      className={`flex items-center gap-1.5 rounded-[3px] border px-3 sm:px-4 py-2 font-['Chakra_Petch',sans-serif] text-[11px] sm:text-xs font-extrabold tracking-wider uppercase transition-colors ${
+                      data-testid={`char-filter-${genderTab.toLowerCase()}`}
+                      onClick={() => setCharacterGenderFilter(genderTab)}
+                      className={`py-1.5 text-[10px] sm:text-xs font-extrabold tracking-wide uppercase whitespace-nowrap transition-colors ${
                         active
-                          ? 'border-amber-300 bg-[#facc15] text-slate-950 shadow-[0_6px_18px_rgba(250,204,21,0.3)]'
-                          : 'border-white/20 bg-[#111726]/90 text-slate-200 hover:bg-[#192236]'
+                          ? 'bg-[#facc15] text-slate-950'
+                          : 'text-slate-300 hover:bg-white/10 hover:text-white'
                       }`}
                     >
-                      <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      <span>{label}</span>
+                      {genderTab}
                     </button>
                   );
                 })}
+              </div>
+
+              {/* Character Portrait Grid (2 rows = 6 cards visible at once, scroll for remaining) */}
+              <div
+                ref={charGridScrollRef}
+                className="overflow-y-auto p-1.5 sm:p-2 max-h-[172px] sm:max-h-[228px] lg:max-h-[246px]"
+              >
+                <div
+                  data-testid="character-grid"
+                  className="grid grid-cols-3 gap-1.5 sm:gap-2"
+                >
+                  {filteredCharacters.map((char) => {
+                    const selected = char.id === selectedCharacter.id;
+                    const equipped = char.id === equippedCharacterId;
+                    return (
+                      <button
+                        key={char.id}
+                        type="button"
+                        data-testid={`char-card-${char.id}`}
+                        onClick={() => {
+                          characterYawRef.current = 0;
+                          setCharacterSpinDeg(0);
+                          setSelectedCharacterId(char.id);
+                          setCharacterToast('');
+                        }}
+                        className={`group relative flex flex-col overflow-hidden rounded-[3px] border bg-[#141a29] text-left transition-all ${
+                          selected
+                            ? 'border-2 border-[#facc15] shadow-[0_0_12px_rgba(250,204,21,0.45)]'
+                            : 'border-white/15 hover:border-white/50'
+                        }`}
+                      >
+                        <div
+                          className="aspect-[1/1.02] w-full"
+                          style={computeCropBackgroundStyle(
+                            CHARACTER_SELECT_IMAGE_URL,
+                            getCharacterPortraitCrop(char.gridCol, char.gridRow),
+                          )}
+                        />
+                        {equipped && (
+                          <span
+                            aria-label="Equipped"
+                            className="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-emerald-400 text-slate-950 shadow"
+                          >
+                            <Check className="h-3 w-3 stroke-[3]" />
+                          </span>
+                        )}
+                        <div className="bg-gradient-to-t from-black via-black/90 to-[#111522] px-1 py-0.5 text-center font-['Chakra_Petch',sans-serif] text-[10px] sm:text-xs font-bold text-white truncate">
+                          {char.name}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Scroll Down Indicator Bar (matching reference chevron under 6-card viewport) */}
+              {filteredCharacters.length > 6 && (
+                <button
+                  type="button"
+                  aria-label="Scroll more characters"
+                  onClick={() => {
+                    const el = charGridScrollRef.current;
+                    if (!el) return;
+                    const atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 4;
+                    el.scrollTo({ top: atBottom ? 0 : el.scrollHeight, behavior: 'smooth' });
+                  }}
+                  className="flex h-6 shrink-0 items-center justify-center border-t border-white/10 bg-[#0d121d] text-slate-300 hover:bg-white/10 hover:text-white transition-colors"
+                >
+                  <ChevronDown className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+
+            {/* Center Open Interactive 3D Character Stage (drag left/right to rotate 360°) */}
+            <div
+              data-testid="character-3d-stage"
+              data-preview-character={selectedCharacter.id}
+              data-spin-deg={characterSpinDeg}
+              onPointerDown={(e) => {
+                e.currentTarget.setPointerCapture(e.pointerId);
+                charDragRef.current = { pointerId: e.pointerId, lastX: e.clientX };
+              }}
+              onPointerMove={(e) => {
+                if (!charDragRef.current || charDragRef.current.pointerId !== e.pointerId) return;
+                const dx = e.clientX - charDragRef.current.lastX;
+                charDragRef.current.lastX = e.clientX;
+                characterYawRef.current += dx * 0.012;
+                syncCharacterYawRef.current?.();
+              }}
+              onPointerUp={(e) => {
+                if (charDragRef.current?.pointerId === e.pointerId) {
+                  if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                    e.currentTarget.releasePointerCapture(e.pointerId);
+                  }
+                  charDragRef.current = null;
+                  setCharacterSpinDeg(Math.round((characterYawRef.current * 180) / Math.PI));
+                  syncCharacterYawRef.current?.();
+                }
+              }}
+              onPointerCancel={() => {
+                charDragRef.current = null;
+              }}
+              style={{ touchAction: 'none' }}
+              className="relative flex flex-1 min-w-0 items-center justify-center cursor-grab active:cursor-grabbing"
+            >
+              <button
+                type="button"
+                data-testid="char-prev-btn"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={() => {
+                  characterYawRef.current = 0;
+                  setCharacterSpinDeg(0);
+                  setSelectedCharacterId((id) =>
+                    cycleCharacterId(id, -1, characterGenderFilter),
+                  );
+                }}
+                aria-label="Previous character"
+                className="absolute left-0 sm:left-2 z-20 flex h-10 w-8 sm:h-12 sm:w-10 items-center justify-center rounded-[3px] text-[#facc15] hover:bg-black/45 transition-colors"
+              >
+                <ChevronLeft className="h-7 w-7 sm:h-8 sm:w-8 stroke-[3]" />
+              </button>
+
+              <button
+                type="button"
+                data-testid="char-next-btn"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={() => {
+                  characterYawRef.current = 0;
+                  setCharacterSpinDeg(0);
+                  setSelectedCharacterId((id) =>
+                    cycleCharacterId(id, 1, characterGenderFilter),
+                  );
+                }}
+                aria-label="Next character"
+                className="absolute right-0 sm:right-2 z-20 flex h-10 w-8 sm:h-12 sm:w-10 items-center justify-center rounded-[3px] text-[#facc15] hover:bg-black/45 transition-colors"
+              >
+                <ChevronRight className="h-7 w-7 sm:h-8 sm:w-8 stroke-[3]" />
+              </button>
+
+              <div className="pointer-events-none absolute bottom-1 left-1/2 -translate-x-1/2 rounded-[3px] border border-white/15 bg-[#0a0f1c]/80 px-2.5 py-0.5 text-[10px] sm:text-xs font-semibold tracking-wider text-slate-200 whitespace-nowrap shadow">
+                Drag left or right to rotate 360°
+              </div>
+            </div>
+
+            {/* Right Column: Slim Top-Right Corner Name+Gender Tag (under Players & Settings) + Bottom-Right EQUIP */}
+            <aside className="flex shrink-0 flex-col items-end justify-between gap-2">
+              <div className="rounded-[3px] border border-white/15 bg-[#0e1422]/90 px-3 py-1.5 shadow-lg">
+                <div className="flex items-center gap-2 whitespace-nowrap">
+                  <h3
+                    data-testid="char-detail-name"
+                    className="font-['Chakra_Petch',sans-serif] text-sm sm:text-lg font-black italic tracking-wide text-white leading-none"
+                  >
+                    {selectedCharacter.name}
+                  </h3>
+                  <span
+                    data-testid="char-detail-gender"
+                    className={`inline-flex items-center gap-1 font-['Chakra_Petch',sans-serif] text-[11px] sm:text-xs font-extrabold uppercase tracking-wider ${
+                      selectedCharacter.genderSymbol === '♀'
+                        ? 'text-rose-400'
+                        : 'text-sky-400'
+                    }`}
+                  >
+                    <span>{selectedCharacter.genderSymbol}</span>
+                    <span>
+                      {selectedCharacter.genderSymbol === '♀' ? 'Female' : 'Male'}
+                    </span>
+                  </span>
+                </div>
               </div>
 
               <button
                 type="button"
                 data-testid="equip-character-btn"
                 onClick={handleEquipCharacter}
-                className={`flex h-10 sm:h-12 min-w-[140px] sm:min-w-[200px] items-center justify-center rounded-[3px] px-6 font-['Chakra_Petch',sans-serif] text-base sm:text-xl font-black tracking-wider uppercase shadow-lg transition-colors ${
+                className={`flex h-9 sm:h-11 min-w-[124px] sm:min-w-[180px] items-center justify-center rounded-[3px] px-5 font-['Chakra_Petch',sans-serif] text-sm sm:text-lg font-black tracking-wider uppercase shadow-lg transition-colors ${
                   isSelectedCharEquipped
                     ? 'bg-emerald-400 text-slate-950 hover:bg-emerald-300'
                     : 'bg-[#facc15] text-slate-950 hover:bg-yellow-300'
@@ -5164,7 +6637,7 @@ export function Lobby() {
               >
                 {isSelectedCharEquipped ? 'EQUIPPED' : 'EQUIP'}
               </button>
-            </div>
+            </aside>
           </div>
         </div>
       )}
@@ -5997,13 +7470,307 @@ export function Lobby() {
         </div>
       )}
 
-      {/* Full-Screen Crimson-Gold RANK & MAP Selector Screen (opened via RANK button) */}
-      {activeModal === 'rank' && (
+      {/* Full-Screen RANKED & MAP SELECTION Screen (opened via RANK button) */}
+      {activeModal === 'rank' && (() => {
+        const normalizedMapQuery = rankMapQuery.trim().toLowerCase();
+        const filteredRankMaps = normalizedMapQuery
+          ? RANK_MAPS.filter(
+              (m) =>
+                m.name.toLowerCase().includes(normalizedMapQuery) ||
+                m.tagline.toLowerCase().includes(normalizedMapQuery),
+            )
+          : RANK_MAPS;
+        const compactSectionLabel =
+          rankedSidebarTab === 'RANKED' ? 'RANK' : rankedSidebarTab;
+
+        return (
+          <div
+            data-testid="rank-overlay"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Ranked Mode and Map Selection"
+            className="pointer-events-auto fixed inset-0 z-30 flex flex-col overflow-hidden bg-[#070a12] text-slate-100"
+          >
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 opacity-45"
+              style={{
+                background:
+                  'repeating-linear-gradient(125deg, rgba(220,38,38,0.16) 0px, rgba(220,38,38,0.16) 2px, transparent 2px, transparent 36px), radial-gradient(circle at 22% 55%, rgba(220, 38, 38, 0.34) 0%, rgba(13, 18, 32, 0.94) 52%, #060810 100%)',
+              }}
+            />
+
+            {/* Top Bar */}
+            <header className="relative z-20 flex h-10 sm:h-12 shrink-0 items-center justify-between gap-2 border-b border-red-500/45 bg-gradient-to-r from-[#2c0912]/95 via-[#0e1422]/95 to-[#121622]/95 px-2.5 sm:px-5">
+              <div className="flex items-center gap-2 sm:gap-5 min-w-0">
+                <div className="flex items-center gap-2 rounded-[3px] border border-red-500/40 bg-black/50 px-2 py-0.5 sm:py-1">
+                  <KabirPhotoAvatar size={28} />
+                  <div className="leading-tight">
+                    <div className="flex items-center gap-1 font-['Chakra_Petch',sans-serif] text-xs sm:text-sm font-bold text-white">
+                      <span>KABIR</span>
+                      <span className="text-sky-400">♂</span>
+                    </div>
+                    <div className="text-[9px] sm:text-[10px] text-slate-300 tabular-nums">
+                      Lv. 68 UID: {KABIR_UID}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="hidden sm:flex items-center gap-3 text-xs sm:text-sm font-bold tabular-nums">
+                  <div className="flex items-center gap-1.5 rounded-[3px] border border-white/15 bg-black/45 px-2.5 py-1">
+                    <Coins className="h-4 w-4 text-amber-400" aria-hidden="true" />
+                    <span>{coins.toLocaleString()}</span>
+                  </div>
+                  <div className="flex items-center gap-1.5 rounded-[3px] border border-white/15 bg-black/45 px-2 py-1">
+                    <Gem className="h-4 w-4 text-sky-400" aria-hidden="true" />
+                    <span>{diamonds.toLocaleString()}</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDiamonds((d) => d + 500);
+                        setCoins((c) => c + 5000);
+                        setRankToast('Added +500 Diamonds & +5,000 Coins');
+                      }}
+                      aria-label="Top up diamonds"
+                      className="ml-1 flex h-5 w-5 items-center justify-center rounded-[2px] bg-white/15 text-white hover:bg-amber-400 hover:text-slate-950 transition-colors"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 sm:gap-3">
+                <div className="flex items-center gap-1.5 sm:gap-2 rounded-[3px] border border-amber-400/50 bg-[#1a1118]/90 px-2.5 sm:px-4 py-0.5 sm:py-1">
+                  <Crown className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-amber-400" aria-hidden="true" />
+                  <span className="font-['Chakra_Petch',sans-serif] text-xs sm:text-base font-black italic tracking-wider uppercase text-white">
+                    RANKED
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  data-testid="close-rank"
+                  onClick={() => setActiveModal('none')}
+                  aria-label="Close Ranked Selection"
+                  className="flex h-7 w-7 sm:h-8 sm:w-8 items-center justify-center rounded-[3px] border border-white/15 bg-black/50 text-white hover:border-amber-400 transition-colors"
+                >
+                  <X className="h-4 w-4 sm:h-5 sm:w-5" />
+                </button>
+              </div>
+            </header>
+
+            {/* Main Ranked Body */}
+            <div className="relative z-10 flex flex-1 min-h-0 flex-col gap-2 p-2 sm:p-3 overflow-hidden">
+              {rankToast && (
+                <div className="pointer-events-none absolute left-1/2 top-2 -translate-x-1/2 z-30 rounded-[3px] border border-amber-400/60 bg-[#0d1421]/95 px-3 py-1 text-xs font-bold text-amber-200 shadow-lg">
+                  {rankToast}
+                </div>
+              )}
+
+              <div className="flex flex-1 min-h-0 flex-col min-[520px]:flex-row gap-2 sm:gap-3">
+                {/* Left Sidebar Tabs: RANKED / CLASSIC / CUSTOM */}
+                <aside className="flex min-[520px]:w-[140px] md:w-[168px] lg:w-[186px] shrink-0 flex-row min-[520px]:flex-col gap-1.5 overflow-x-auto min-[520px]:overflow-visible">
+                  {(
+                    [
+                      { id: 'RANKED', icon: Trophy },
+                      { id: 'CLASSIC', icon: MapPin },
+                      { id: 'CUSTOM', icon: Gamepad2 },
+                    ] as const
+                  ).map(({ id, icon: Icon }) => {
+                    const active = rankedSidebarTab === id;
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        data-testid={`ranked-tab-${id.toLowerCase().replace(/\s+/g, '-')}`}
+                        onClick={() => {
+                          setRankedSidebarTab(id);
+                          setRankToast(`Mode Category: ${id}`);
+                        }}
+                        className={`flex items-center gap-2 rounded-[3px] border px-2.5 sm:px-3 py-1.5 sm:py-2.5 font-['Chakra_Petch',sans-serif] text-[11px] sm:text-sm font-black italic tracking-wider uppercase whitespace-nowrap transition-all ${
+                          active
+                            ? 'border-amber-300 bg-gradient-to-r from-[#facc15] to-[#f59e0b] text-slate-950 shadow-[0_0_20px_rgba(250,204,21,0.45)]'
+                            : 'border-red-500/35 bg-[#120b12]/90 text-slate-200 hover:border-amber-400/60 hover:text-white'
+                        }`}
+                      >
+                        <Icon className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" aria-hidden="true" />
+                        <span>{id}</span>
+                      </button>
+                    );
+                  })}
+                </aside>
+
+                {/* Center Panel: Compact RANK Label + ~2cm Top-Right Search + Cleanly Scrollable 3x2 Map Grid */}
+                <section className="flex flex-1 min-w-0 min-h-0 flex-col rounded-[4px] border border-red-500/45 bg-[#0a0e18]/92 p-2 sm:p-3 shadow-2xl">
+                  {/* Compact Top Strip (no full-line gap pushing maps down) */}
+                  <div className="mb-1.5 sm:mb-2 flex shrink-0 items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <span className="h-3.5 w-1 bg-red-500" aria-hidden="true" />
+                      <h2 className="font-['Chakra_Petch',sans-serif] text-xs sm:text-base font-black italic tracking-wider uppercase text-white leading-none">
+                        {compactSectionLabel}
+                      </h2>
+                    </div>
+
+                    {/* Compact ~2cm (88-100px) Search Box on Top-Right */}
+                    <div className="flex h-7 w-[92px] sm:w-[104px] shrink-0 items-center gap-1 rounded-[3px] border border-white/25 bg-black/65 px-1.5 focus-within:border-amber-400 transition-colors">
+                      <input
+                        ref={rankSearchInputRef}
+                        type="text"
+                        data-testid="rank-map-search-input"
+                        value={rankMapQuery}
+                        onChange={(e) => setRankMapQuery(e.target.value)}
+                        placeholder="Search"
+                        aria-label="Search map"
+                        className="w-full min-w-0 bg-transparent text-[11px] text-white placeholder-slate-400 focus:outline-none"
+                      />
+                      {rankMapQuery ? (
+                        <button
+                          type="button"
+                          aria-label="Clear map search"
+                          onClick={() => {
+                            setRankMapQuery('');
+                            rankSearchInputRef.current?.focus();
+                          }}
+                          className="shrink-0 text-slate-400 hover:text-white"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        data-testid="rank-search-btn"
+                        aria-label="Search maps"
+                        onClick={() => rankSearchInputRef.current?.focus()}
+                        className="shrink-0 text-amber-300 hover:text-amber-200"
+                      >
+                        <Search className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Scrollable Map Thumbnails Grid */}
+                  <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain pr-0.5">
+                    {filteredRankMaps.length === 0 ? (
+                      <div className="flex h-36 items-center justify-center rounded-[3px] border border-white/10 bg-black/40 text-xs sm:text-sm font-semibold text-slate-300">
+                        No maps found for &ldquo;{rankMapQuery}&rdquo;.
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-2.5 pb-1">
+                        {filteredRankMaps.map((m) => {
+                          const active = m.id === selectedMapId;
+                          return (
+                            <button
+                              key={m.id}
+                              type="button"
+                              data-testid={`rank-map-${m.id}`}
+                              onClick={() => setSelectedMapId(m.id)}
+                              className={`group relative overflow-hidden rounded-[3px] border text-left transition-all ${
+                                active
+                                  ? 'border-2 border-[#facc15] shadow-[0_0_16px_rgba(250,204,21,0.4)]'
+                                  : 'border-white/20 hover:border-white/55'
+                              }`}
+                            >
+                              <div
+                                className="h-[clamp(66px,calc(31vh-52px),188px)] w-full transition-transform duration-300 group-hover:scale-105"
+                                style={computeCropBackgroundStyle(RANKED_IMAGE_URL, m.crop)}
+                              />
+                              <div className="flex items-center justify-between bg-gradient-to-t from-black via-black/95 to-black/75 px-2.5 py-1">
+                                <span className="font-['Chakra_Petch',sans-serif] text-[11px] sm:text-xs font-bold text-white">
+                                  {m.name}
+                                </span>
+                                {active && (
+                                  <span className="flex h-4 w-4 sm:h-5 sm:w-5 items-center justify-center rounded-[2px] bg-[#facc15] text-slate-950">
+                                    <Check className="h-3 w-3 sm:h-3.5 sm:w-3.5 stroke-[3]" />
+                                  </span>
+                                )}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                </section>
+              </div>
+
+              {/* Bottom-Right Footer: ONLY CONFIRM button */}
+              <div className="flex shrink-0 items-center justify-end">
+                <button
+                  type="button"
+                  data-testid="confirm-rank-btn"
+                  onClick={() => setActiveModal('none')}
+                  className="w-full sm:w-[220px] rounded-[3px] bg-gradient-to-r from-[#fde047] to-[#facc15] py-2 sm:py-2.5 font-['Chakra_Petch',sans-serif] text-sm sm:text-base font-black italic tracking-widest uppercase text-slate-950 shadow-[0_8px_24px_rgba(250,204,21,0.4)] hover:brightness-105 transition-all"
+                >
+                  CONFIRM
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* OUTFIT Empty Placeholder Screen ("Next update coming soon" / "No Available UI") */}
+      {activeModal === 'vault' && (
         <div
-          data-testid="rank-overlay"
+          data-testid="vault-overlay"
           role="dialog"
           aria-modal="true"
-          aria-label="Rank and Map Selection"
+          aria-label="Outfit Unavailable"
+          className="pointer-events-auto fixed inset-0 z-30 flex flex-col bg-[#070a12]/95 text-slate-100"
+        >
+          <header className="flex h-12 sm:h-14 shrink-0 items-center justify-between border-b border-white/15 bg-[#0e1422] px-3 sm:px-5">
+            <div className="flex items-center gap-2 font-['Chakra_Petch',sans-serif] text-sm sm:text-base font-bold tracking-wider uppercase text-white">
+              <Shirt className="h-4 w-4 text-amber-400" aria-hidden="true" />
+              <span>OUTFIT</span>
+            </div>
+            <button
+              type="button"
+              data-testid="close-vault"
+              onClick={() => {
+                setActiveModal('none');
+                setActiveTab('LOBBY');
+              }}
+              aria-label="Close Outfit"
+              className="flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-[3px] border border-white/15 bg-black/50 text-white hover:border-amber-400 transition-colors"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </header>
+
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
+            <div className="flex h-14 w-14 items-center justify-center rounded-[4px] border border-white/15 bg-[#0e1522] text-amber-400">
+              <Shirt className="h-7 w-7" aria-hidden="true" />
+            </div>
+            <h2
+              data-testid="outfit-unavailable-title"
+              className="font-['Chakra_Petch',sans-serif] text-2xl sm:text-3xl font-black tracking-wide text-white"
+            >
+              Next update coming soon
+            </h2>
+            <p className="text-sm font-medium text-slate-400">
+              No Available UI
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveModal('none');
+                setActiveTab('LOBBY');
+              }}
+              className="mt-2 rounded-[3px] bg-[#facc15] px-6 py-2 font-['Chakra_Petch',sans-serif] text-sm font-black tracking-wider uppercase text-slate-950 hover:bg-yellow-300 transition-colors"
+            >
+              Back to Lobby
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Full-Screen Photo-Matched MAIL Box Screen */}
+      {activeModal === 'mail' && (
+        <div
+          data-testid="mail-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Player Mailbox"
           className="pointer-events-auto fixed inset-0 z-30 flex flex-col overflow-hidden bg-[#070a12] text-slate-100"
         >
           <div
@@ -6011,211 +7778,397 @@ export function Lobby() {
             className="pointer-events-none absolute inset-0"
             style={{
               background:
-                'radial-gradient(circle at 50% 28%, rgba(250, 204, 21, 0.14) 0%, rgba(16, 22, 42, 0.92) 52%, #060911 100%)',
+                'repeating-linear-gradient(128deg, rgba(220,38,38,0.12) 0px, rgba(220,38,38,0.12) 2px, transparent 2px, transparent 42px), radial-gradient(circle at 25% 50%, rgba(220, 38, 38, 0.28) 0%, rgba(16, 22, 42, 0.94) 55%, #05070d 100%)',
             }}
           />
 
           {/* Top Bar */}
-          <header className="relative z-20 flex h-12 sm:h-14 shrink-0 items-center justify-between gap-2 border-b border-red-500/45 bg-gradient-to-r from-[#2c0912]/95 via-[#0e1422]/95 to-[#121622]/95 px-3 sm:px-5">
-            <div className="inline-flex items-center gap-2.5 border-b-2 border-red-500 bg-gradient-to-r from-[#4b0e18] to-transparent px-3 py-1">
-              <Trophy className="h-5 w-5 text-amber-400" aria-hidden="true" />
-              <h2 className="font-['Chakra_Petch',sans-serif] text-base sm:text-xl font-black italic tracking-wider uppercase text-white">
-                RANK & MAP SELECTION
-              </h2>
+          <header className="relative z-20 flex h-12 sm:h-14 shrink-0 items-center justify-between gap-2 border-b border-red-500/45 bg-gradient-to-r from-[#2c0912]/95 via-[#0e1422]/95 to-[#121622]/95 px-2.5 sm:px-5">
+            <div className="flex items-center gap-2 sm:gap-5 min-w-0">
+              <div className="flex items-center gap-2 rounded-[3px] border border-red-500/40 bg-black/50 px-2 py-1">
+                <KabirPhotoAvatar size={32} />
+                <div className="leading-tight">
+                  <div className="flex items-center gap-1 font-['Chakra_Petch',sans-serif] text-xs sm:text-sm font-bold text-white">
+                    <span>KABIR</span>
+                    <span className="text-sky-400">♂</span>
+                  </div>
+                  <div className="text-[10px] text-slate-300 tabular-nums">
+                    Lv. 68 UID: {KABIR_UID}
+                  </div>
+                </div>
+              </div>
+
+              <div className="hidden sm:flex items-center gap-3 text-xs sm:text-sm font-bold tabular-nums">
+                <div className="flex items-center gap-1.5 rounded-[3px] border border-white/15 bg-black/45 px-2.5 py-1">
+                  <Coins className="h-4 w-4 text-amber-400" aria-hidden="true" />
+                  <span data-testid="mail-coins">{coins.toLocaleString()}</span>
+                </div>
+                <div className="flex items-center gap-1.5 rounded-[3px] border border-white/15 bg-black/45 px-2 py-1">
+                  <Gem className="h-4 w-4 text-sky-400" aria-hidden="true" />
+                  <span data-testid="mail-diamonds">{diamonds.toLocaleString()}</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDiamonds((d) => d + 500);
+                      setCoins((c) => c + 5000);
+                      setMailToast('Added +500 Diamonds & +5,000 Coins');
+                    }}
+                    aria-label="Top up diamonds"
+                    className="ml-1 flex h-5 w-5 items-center justify-center rounded-[2px] bg-white/15 text-white hover:bg-amber-400 hover:text-slate-950 transition-colors"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
             </div>
 
-            <button
-              type="button"
-              data-testid="close-rank"
-              onClick={() => setActiveModal('none')}
-              aria-label="Close Rank Selection"
-              className="flex h-9 w-9 items-center justify-center rounded-[3px] border border-white/15 bg-black/50 text-white hover:border-amber-400 transition-colors"
-            >
-              <X className="h-5 w-5" />
-            </button>
+            <div className="flex items-center gap-2 sm:gap-3">
+              <div className="flex items-center gap-2 rounded-[3px] border border-amber-400/50 bg-[#1a1118]/90 px-3 sm:px-5 py-1">
+                <Mail className="h-4 w-4 text-amber-400" aria-hidden="true" />
+                <span className="font-['Chakra_Petch',sans-serif] text-sm sm:text-lg font-black italic tracking-wider uppercase text-white">
+                  MAIL
+                </span>
+              </div>
+              <button
+                type="button"
+                data-testid="close-mail"
+                onClick={() => setActiveModal('none')}
+                aria-label="Close Mail"
+                className="flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-[3px] border border-white/15 bg-black/50 text-white hover:border-amber-400 transition-colors"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
           </header>
 
-          {/* Main Grid */}
-          <div className="relative z-10 flex flex-1 min-h-0 flex-col justify-between gap-3 overflow-y-auto p-3 sm:p-5">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-              {/* Left: MAP SELECTION */}
-              <section className="lg:col-span-6 rounded-[4px] border border-red-500/45 bg-[#0b101b]/92 p-3.5 shadow-xl">
-                <div className="mb-3 flex items-center gap-2 border-b border-red-500/50 pb-1.5">
-                  <MapPin className="h-4 w-4 text-amber-400" aria-hidden="true" />
-                  <h3 className="font-['Chakra_Petch',sans-serif] text-sm sm:text-base font-black italic tracking-wider uppercase text-white">
-                    SELECT MAP
-                  </h3>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {RANK_MAPS.map((m) => {
-                    const active = m.id === selectedMapId;
-                    return (
-                      <button
-                        key={m.id}
-                        type="button"
-                        data-testid={`rank-map-${m.id}`}
-                        onClick={() => setSelectedMapId(m.id)}
-                        className={`relative flex flex-col justify-between overflow-hidden rounded-[4px] border p-3 text-left transition-all ${
-                          active
-                            ? 'border-2 border-[#facc15] bg-gradient-to-br from-[#2a1d0b] to-[#111622] shadow-[0_0_20px_rgba(250,204,21,0.3)]'
-                            : 'border-white/15 bg-[#121826]/90 hover:border-white/40'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-['Chakra_Petch',sans-serif] text-sm font-black uppercase text-white">
-                            {m.name}
-                          </span>
-                          <span
-                            className="h-2.5 w-2.5 rounded-full"
-                            style={{ backgroundColor: m.accentColor }}
-                            aria-hidden="true"
-                          />
-                        </div>
-                        <span className="mt-1 text-[11px] text-slate-300">
-                          {m.tagline}
+          {/* Main 3-Column Mail Body */}
+          <div className="relative z-10 flex flex-1 min-h-0 flex-col justify-between gap-2.5 p-2.5 sm:p-4 overflow-y-auto lg:overflow-hidden">
+            {mailToast && (
+              <div
+                data-testid="mail-toast"
+                className="pointer-events-none absolute left-1/2 top-2 -translate-x-1/2 z-30 rounded-[3px] border border-amber-400/60 bg-[#0d1421]/95 px-3 py-1 text-xs font-bold text-amber-200 shadow-lg"
+              >
+                {mailToast}
+              </div>
+            )}
+
+            <div className="flex flex-1 min-h-0 flex-col lg:flex-row gap-3">
+              {/* Left Sidebar Folders */}
+              <aside className="flex lg:w-[190px] shrink-0 flex-row lg:flex-col gap-1.5 overflow-x-auto lg:overflow-visible">
+                {(
+                  [
+                    { id: 'SYSTEM', label: 'System Mail', icon: Mail },
+                    { id: 'FRIEND', label: 'Friend Mail', icon: Gift },
+                    { id: 'GUILD', label: 'Guild Mail', icon: Megaphone },
+                    { id: 'NOTIFICATION', label: 'Notification', icon: Bell },
+                  ] as const
+                ).map(({ id, label, icon: Icon }) => {
+                  const active = mailFolder === id;
+                  const unreadCount = countUnreadMailsByFolder(mails, id);
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      data-testid={`mail-folder-${id.toLowerCase()}`}
+                      onClick={() => {
+                        setMailFolder(id);
+                        const firstInFolder = mails.find((m) => m.folder === id);
+                        if (firstInFolder) setSelectedMailId(firstInFolder.id);
+                        setMailPage(1);
+                      }}
+                      className={`relative flex items-center justify-between gap-2 rounded-[3px] border px-3 py-2.5 font-['Chakra_Petch',sans-serif] text-xs sm:text-sm font-bold whitespace-nowrap transition-all ${
+                        active
+                          ? 'border-amber-300 bg-gradient-to-r from-[#facc15] to-[#f59e0b] text-slate-950 shadow-[0_0_18px_rgba(250,204,21,0.4)]'
+                          : 'border-red-500/35 bg-[#120b12]/90 text-slate-200 hover:border-amber-400/60'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2">
+                        <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span>{label}</span>
+                      </span>
+                      {unreadCount > 0 && (
+                        <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-black text-white tabular-nums">
+                          {unreadCount}
                         </span>
-                        {active && (
-                          <span className="mt-2 inline-flex w-fit items-center gap-1 rounded-[2px] bg-[#facc15] px-1.5 py-0.5 text-[10px] font-black uppercase text-slate-950">
-                            <Check className="h-3 w-3 stroke-[3]" /> Selected
-                          </span>
-                        )}
-                      </button>
+                      )}
+                    </button>
+                  );
+                })}
+
+                <button
+                  type="button"
+                  data-testid="mail-delete-all-btn"
+                  onClick={() => {
+                    const before = mails.length;
+                    const remaining = mails.filter(
+                      (m) => m.folder !== mailFolder || !m.claimed,
                     );
-                  })}
+                    if (remaining.length === before) {
+                      setMails((prev) => prev.filter((m) => m.folder !== mailFolder));
+                      setMailToast(`Cleared all ${mailFolder.toLowerCase()} mails.`);
+                    } else {
+                      setMails(remaining);
+                      setMailToast('Deleted claimed mails in folder.');
+                    }
+                  }}
+                  className="flex items-center gap-2 rounded-[3px] border border-red-500/35 bg-[#120b12]/90 px-3 py-2.5 font-['Chakra_Petch',sans-serif] text-xs sm:text-sm font-bold text-slate-200 hover:border-red-400 hover:text-red-300 whitespace-nowrap transition-colors"
+                >
+                  <Trash2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>Delete All</span>
+                </button>
+              </aside>
+
+              {/* Middle Mail List */}
+              <section className="flex w-full lg:w-[390px] shrink-0 flex-col justify-between overflow-hidden rounded-[4px] border border-red-500/45 bg-[#0b101b]/94 p-2.5 shadow-xl">
+                <div className="flex-1 overflow-y-auto space-y-2 pr-0.5">
+                  {folderMails.length === 0 ? (
+                    <div className="flex h-40 items-center justify-center text-xs text-slate-400">
+                      No messages in {mailFolder.toLowerCase()} mail.
+                    </div>
+                  ) : (
+                    folderMails.map((mail) => {
+                      const selected = activeMail?.id === mail.id;
+                      return (
+                        <button
+                          key={mail.id}
+                          type="button"
+                          data-testid={`mail-row-${mail.id}`}
+                          onClick={() => {
+                            setSelectedMailId(mail.id);
+                            setMails((prev) =>
+                              prev.map((m) =>
+                                m.id === mail.id ? { ...m, read: true } : m,
+                              ),
+                            );
+                          }}
+                          className={`relative flex w-full items-center justify-between gap-2.5 rounded-[3px] border px-2.5 py-2 text-left transition-all ${
+                            selected
+                              ? 'border-2 border-[#facc15] bg-gradient-to-r from-[#2c1a0a] to-[#131826] shadow-[0_0_16px_rgba(250,204,21,0.35)]'
+                              : 'border-white/15 bg-[#111624]/90 hover:border-white/40'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div
+                              className="h-11 w-11 shrink-0 rounded-[3px] border border-white/15 bg-black/50"
+                              style={computeCropBackgroundStyle(
+                                MAIL_IMAGE_URL,
+                                mail.iconCrop,
+                              )}
+                            />
+                            <div className="min-w-0">
+                              <div className="truncate font-['Chakra_Petch',sans-serif] text-sm font-bold text-white">
+                                {mail.title}
+                              </div>
+                              <div className="truncate text-[11px] text-slate-300">
+                                From: {mail.from}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="flex shrink-0 flex-col items-end gap-1">
+                            {!mail.read && (
+                              <span
+                                aria-label="Unread"
+                                className="h-2.5 w-2.5 rounded-full bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.8)]"
+                              />
+                            )}
+                            <span className="text-[11px] text-slate-300">
+                              {mail.timeAgo}
+                            </span>
+                            {mail.claimed && mail.attachments.length > 0 && (
+                              <span className="text-[9px] font-bold uppercase text-emerald-400">
+                                Claimed
+                              </span>
+                            )}
+                          </div>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+
+                {/* Pagination Bar < 1/50 > */}
+                <div className="mt-2 flex items-center justify-center gap-4 border-t border-white/10 pt-2 text-xs font-bold text-slate-200 tabular-nums">
+                  <button
+                    type="button"
+                    onClick={() => setMailPage((p) => Math.max(1, p - 1))}
+                    aria-label="Previous mail page"
+                    className="p-1 text-slate-300 hover:text-amber-300"
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </button>
+                  <span>{mailPage}/50</span>
+                  <button
+                    type="button"
+                    onClick={() => setMailPage((p) => Math.min(50, p + 1))}
+                    aria-label="Next mail page"
+                    className="p-1 text-amber-400 hover:text-amber-300"
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </button>
                 </div>
               </section>
 
-              {/* Right: MODE + RANK TIER */}
-              <div className="lg:col-span-6 flex flex-col gap-3">
-                {/* Mode Select */}
-                <section className="rounded-[4px] border border-red-500/45 bg-[#0b101b]/92 p-3.5 shadow-xl">
-                  <div className="mb-2.5 flex items-center gap-2 border-b border-red-500/50 pb-1.5">
-                    <Swords className="h-4 w-4 text-red-400" aria-hidden="true" />
-                    <h3 className="font-['Chakra_Petch',sans-serif] text-sm sm:text-base font-black italic tracking-wider uppercase text-white">
-                      GAME MODE
-                    </h3>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    {GAME_MODES.map((mode) => {
-                      const active = mode.id === selectedModeId;
-                      return (
-                        <button
-                          key={mode.id}
-                          type="button"
-                          data-testid={`rank-mode-${mode.id}`}
-                          onClick={() => setSelectedModeId(mode.id)}
-                          className={`rounded-[3px] border px-3 py-2 text-left transition-colors ${
-                            active
-                              ? 'border-amber-300 bg-[#facc15] text-slate-950'
-                              : 'border-white/15 bg-black/45 text-slate-200 hover:border-amber-400/50'
-                          }`}
-                        >
-                          <div className="font-['Chakra_Petch',sans-serif] text-xs sm:text-sm font-black uppercase">
-                            {mode.name}
-                          </div>
-                          <div
-                            className={`text-[10px] ${
-                              active ? 'text-slate-900 font-semibold' : 'text-slate-400'
-                            }`}
+              {/* Right Paper Letter Detail Panel */}
+              <section className="relative flex flex-1 min-w-0 flex-col justify-between overflow-hidden rounded-[4px] border border-white/25 bg-gradient-to-br from-[#f2f4f9] via-[#e9ecf4] to-[#dfe4f0] p-4 sm:p-6 text-slate-900 shadow-2xl">
+                {/* Metallic Paperclip Top-Right */}
+                <Paperclip
+                  className="pointer-events-none absolute right-4 top-2 h-8 w-8 rotate-[22deg] text-slate-500 drop-shadow-sm"
+                  aria-hidden="true"
+                />
+                {/* Faint Diagonal FREE FIRE Watermark */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute right-5 top-20 -rotate-[16deg] font-['Chakra_Petch',sans-serif] text-2xl sm:text-4xl font-black italic tracking-widest text-slate-400/35 select-none"
+                >
+                  FREE FIRE
+                </div>
+
+                {activeMail ? (
+                  <>
+                    <div className="relative z-10">
+                      <div className="flex items-center gap-3 border-b border-slate-300/90 pb-3">
+                        <div
+                          className="h-12 w-12 shrink-0 rounded-[4px] bg-slate-900/10"
+                          style={computeCropBackgroundStyle(
+                            MAIL_IMAGE_URL,
+                            activeMail.iconCrop,
+                          )}
+                        />
+                        <div>
+                          <h2
+                            data-testid="mail-detail-title"
+                            className="font-['Chakra_Petch',sans-serif] text-xl sm:text-2xl font-black text-slate-900"
                           >
-                            {mode.players}
+                            {activeMail.title}
+                          </h2>
+                          <div className="text-xs sm:text-sm font-bold text-amber-700">
+                            <span className="text-slate-600">From: </span>
+                            {activeMail.from}
                           </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </section>
+                        </div>
+                      </div>
 
-                {/* Rank Tier Select */}
-                <section className="flex-1 rounded-[4px] border border-red-500/45 bg-[#0b101b]/92 p-3.5 shadow-xl">
-                  <div className="mb-2.5 flex items-center gap-2 border-b border-red-500/50 pb-1.5">
-                    <Crown className="h-4 w-4 text-amber-400" aria-hidden="true" />
-                    <h3 className="font-['Chakra_Petch',sans-serif] text-sm sm:text-base font-black italic tracking-wider uppercase text-white">
-                      CHOOSE RANK TIER
-                    </h3>
-                  </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                    {RANK_TIERS.map((tier) => {
-                      const active = tier.id === selectedRankId;
-                      return (
-                        <button
-                          key={tier.id}
-                          type="button"
-                          data-testid={`rank-option-${tier.id}`}
-                          onClick={() => setSelectedRankId(tier.id)}
-                          className={`flex items-center justify-between gap-2 rounded-[3px] border px-3 py-2 text-left text-xs font-extrabold transition-colors ${
-                            active
-                              ? 'border-amber-300 bg-[#facc15] text-slate-950 shadow-[0_0_16px_rgba(250,204,21,0.3)]'
-                              : 'border-white/15 bg-black/45 text-slate-200 hover:border-amber-400/50'
-                          }`}
+                      <div className="mt-4 space-y-2.5 text-sm sm:text-base font-medium leading-relaxed text-slate-800">
+                        <p>{activeMail.greeting}</p>
+                        <p className="whitespace-pre-line">{activeMail.body}</p>
+                        <p className="pt-1 font-semibold">{activeMail.signature}</p>
+                      </div>
+                    </div>
+
+                    {activeMail.attachments.length > 0 && (
+                      <div className="relative z-10 mt-4 border-t border-slate-300/80 pt-3">
+                        <div
+                          className="mb-2.5 inline-flex items-center gap-1.5 bg-[#facc15] pl-3 pr-6 py-0.5 font-['Chakra_Petch',sans-serif] text-xs font-black uppercase text-slate-950 shadow-sm"
+                          style={{
+                            clipPath: 'polygon(0 0, 100% 0, 92% 100%, 0 100%)',
+                          }}
                         >
-                          <span className="flex items-center gap-2">
-                            <span
-                              className="h-3 w-3 rounded-full shrink-0"
-                              style={{
-                                backgroundColor: active ? '#0f172a' : tier.badgeColor,
-                              }}
-                            />
-                            <span>{tier.name}</span>
-                          </span>
-                          {active && <Check className="h-3.5 w-3.5 stroke-[3]" />}
-                        </button>
-                      );
-                    })}
+                          <Gift className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Attachment:</span>
+                        </div>
+
+                        <div className="flex flex-wrap gap-2.5">
+                          {activeMail.attachments.map((att) => (
+                            <div
+                              key={att.id}
+                              title={att.label}
+                              className={`relative h-16 w-16 sm:h-20 sm:w-20 overflow-hidden rounded-[4px] border-2 bg-[#0d1629] shadow-md ${
+                                activeMail.claimed
+                                  ? 'border-emerald-500 opacity-60'
+                                  : 'border-sky-400'
+                              }`}
+                              style={computeCropBackgroundStyle(
+                                MAIL_IMAGE_URL,
+                                att.crop,
+                              )}
+                            >
+                              <span className="absolute bottom-0.5 right-1 rounded bg-black/75 px-1 font-['Chakra_Petch',sans-serif] text-[10px] sm:text-[11px] font-black text-white tabular-nums">
+                                {att.qtyText}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div className="flex flex-1 items-center justify-center text-sm font-semibold text-slate-500">
+                    Select a mail on the left to read its contents.
                   </div>
-                </section>
-              </div>
+                )}
+              </section>
             </div>
 
-            {/* Bottom Summary & CONFIRM Button */}
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-[4px] border border-white/15 bg-[#0c111d]/95 px-4 py-2.5">
-              <div className="text-xs sm:text-sm font-semibold text-slate-200">
-                Active Loadout:{' '}
-                <span className="font-bold text-amber-300">{selectedRank.name}</span> ·{' '}
-                <span className="font-bold text-cyan-300">{selectedMap.name}</span> ·{' '}
-                <span className="font-bold text-white">{selectedMode.name}</span>
-              </div>
+            {/* Bottom Action Bar: CLAIM ALL (left) · DELETE & CLAIM (right) */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
               <button
                 type="button"
-                data-testid="confirm-rank-btn"
-                onClick={() => setActiveModal('none')}
-                className="rounded-[3px] bg-[#facc15] px-8 py-2.5 font-['Chakra_Petch',sans-serif] text-sm sm:text-base font-black tracking-wider uppercase text-slate-950 shadow-[0_6px_18px_rgba(250,204,21,0.35)] hover:bg-yellow-300 transition-colors"
+                data-testid="mail-claim-all-btn"
+                onClick={() => {
+                  const res = claimAllMailRewards(mails);
+                  setMails(res.nextMails);
+                  if (res.claimedCount === 0) {
+                    setMailToast('All mail rewards already claimed.');
+                  } else {
+                    setCoins((c) => c + res.coinsAdded);
+                    setDiamonds((d) => d + res.diamondsAdded);
+                    setMailToast(
+                      `Claimed all rewards! (+${res.diamondsAdded} Diamonds, +${res.coinsAdded.toLocaleString()} Coins)`,
+                    );
+                  }
+                }}
+                className="flex items-center gap-2 rounded-[3px] bg-gradient-to-r from-[#fde047] to-[#facc15] px-5 py-2.5 font-['Chakra_Petch',sans-serif] text-sm font-black italic tracking-wider uppercase text-slate-950 shadow-[0_6px_18px_rgba(250,204,21,0.35)] hover:brightness-105 transition-all"
               >
-                CONFIRM
+                <Gift className="h-4 w-4" aria-hidden="true" />
+                <span>CLAIM ALL</span>
               </button>
-            </div>
-          </div>
-        </div>
-      )}
 
-      {/* Interactive Modal for Mail */}
-      {activeModal === 'mail' && (
-        <div className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-black/55 p-4">
-          <div
-            role="dialog"
-            aria-modal="true"
-            className="w-[min(420px,100%)] rounded-[4px] border border-white/20 bg-[#0e1522] p-5 text-slate-100 shadow-2xl"
-          >
-            <div className="flex items-center justify-between border-b border-white/12 pb-3 mb-4">
-              <h2 className="font-['Chakra_Petch',sans-serif] text-lg font-bold tracking-wider uppercase text-white">
-                Lobby Inbox
-              </h2>
-              <button
-                type="button"
-                onClick={() => setActiveModal('none')}
-                aria-label="Close dialog"
-                className="rounded p-1 text-slate-400 hover:bg-white/10 hover:text-white"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  data-testid="mail-delete-btn"
+                  onClick={() => {
+                    if (!activeMail) return;
+                    const nextList = deleteMailById(mails, activeMail.id);
+                    setMails(nextList);
+                    const nextInFolder = nextList.find((m) => m.folder === mailFolder);
+                    setSelectedMailId(nextInFolder?.id ?? '');
+                    setMailToast(`Deleted "${activeMail.title}"`);
+                  }}
+                  disabled={!activeMail}
+                  className="flex items-center gap-2 rounded-[3px] border border-white/25 bg-slate-100 px-5 py-2.5 font-['Chakra_Petch',sans-serif] text-sm font-black italic tracking-wider uppercase text-slate-950 hover:bg-white disabled:opacity-40 transition-colors"
+                >
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  <span>DELETE</span>
+                </button>
 
-            <div className="space-y-2.5 text-sm">
-              <div className="rounded-[3px] border border-white/10 bg-white/5 p-3">
-                <div className="font-semibold text-white">Season Welcome Bonus</div>
-                <p className="mt-1 text-xs text-slate-400">
-                  Garage showroom access unlocked. Form a squad to start Ranked Match!
-                </p>
+                <button
+                  type="button"
+                  data-testid="mail-claim-btn"
+                  onClick={() => {
+                    if (!activeMail) return;
+                    if (activeMail.claimed) {
+                      setMailToast('Rewards already claimed.');
+                      return;
+                    }
+                    const res = claimMailRewards(mails, activeMail.id);
+                    setMails(res.nextMails);
+                    setCoins((c) => c + res.coinsAdded);
+                    setDiamonds((d) => d + res.diamondsAdded);
+                    setMailToast(
+                      `Claimed ${activeMail.title}! (+${res.diamondsAdded} Diamonds, +${res.coinsAdded.toLocaleString()} Coins)`,
+                    );
+                  }}
+                  disabled={!activeMail || activeMail.claimed}
+                  className={`rounded-[3px] px-7 py-2.5 font-['Chakra_Petch',sans-serif] text-sm font-black italic tracking-wider uppercase transition-all ${
+                    activeMail?.claimed
+                      ? 'bg-emerald-500 text-slate-950 cursor-default'
+                      : 'bg-gradient-to-r from-[#fde047] to-[#facc15] text-slate-950 shadow-[0_6px_18px_rgba(250,204,21,0.35)] hover:brightness-105'
+                  }`}
+                >
+                  {activeMail?.claimed ? 'CLAIMED' : 'CLAIM'}
+                </button>
               </div>
             </div>
           </div>
